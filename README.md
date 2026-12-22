@@ -1,5 +1,3 @@
-<div align="center">
-
 # 🌃 网上柳州 · LIUZHOU ONLINE
 
 **3D 实景城市开放世界多人联机游戏 · 完整前后端源码（MIT 开源）**
@@ -17,7 +15,13 @@
 
 ---
 
+> **关于本仓库**：本仓库是 [`tiancaixiexiong1997/liuzhou-online`](https://github.com/tiancaixiexiong1997/liuzhou-online) 的 Fork（复刻），由 **@lny1976** 维护，用于个人学习与二次开发。原作者及完整版权归 **阿雄爱折腾（谢雄 / @tiancaixiexiong1997）** 所有，项目采用 MIT 协议开源。下方"写在开源之前"为**原作者原文**，仅作保留展示，不代表本 Fork 维护者的个人经历。
+
+---
+
 ## 💬 写在开源之前
+
+> 以下文字为**原作者**自述原文，照录保留：
 
 大家好，我是 **阿雄（阿雄爱折腾）**，一名在广西柳州做本地新媒体代运营的普通从业者，并非传统游戏公司出身。
 
@@ -66,8 +70,8 @@
 ### 一键运行
 
 ```bash
-# 1. 克隆仓库
-git clone https://github.com/tiancaixiexiong1997/liuzhou-online.git
+# 1. 克隆仓库（本 Fork）
+git clone https://github.com/lny1976/liuzhou-online.git
 cd liuzhou-online
 
 # 2. 安装依赖（仅 three / ws + 开发工具）
@@ -177,8 +181,8 @@ cp deploy/server.env.example deploy/.secrets/server.env
 
 本项目采用 **[MIT License](LICENSE)** 开源——你可以自由使用、修改、学习、二次开发甚至商用，只需保留原始版权声明。
 
-- **作者**：阿雄爱折腾（谢雄 / [@tiancaixiexiong1997](https://github.com/tiancaixiexiong1997)）
-- **翻版作者**：Aixboke (@lny1976 https://github.com/lny1976)
-- **特别鸣谢**：每一位进入过《柳州Online》、在文惠桥漂移、在柳江边放烟花、给我提过建议的 20,000+ 位玩家！
+- **原作者**：阿雄爱折腾（谢雄 / [@tiancaixiexiong1997](https://github.com/tiancaixiexiong1997)）
+- **本 Fork 维护者**：Aixboke（[@lny1976](https://github.com/lny1976)）
+- **特别鸣谢**：每一位进入过《柳州Online》、在文惠桥漂移、在柳江边放烟花、给原作者提过建议的 20,000+ 位玩家！
 
 如果这个开源项目帮到了你，欢迎 **Star ⭐ / Fork 🍴 / 提交 PR**，一起把更多城市的烟火气装进 3D 开放世界里！
