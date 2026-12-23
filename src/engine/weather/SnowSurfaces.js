@@ -234,6 +234,7 @@ export function createSnowSurfaces(engine, shared) {
     'BauhiniaBlossomLayer',
     'LiuzhouMixCLayer',
     'LiuZongyuanStatueLayer',
+    'OrientalPearlTowerLayer',
     'StreetChunkStreamer',
   ])
     register(engine.layers.get(key));

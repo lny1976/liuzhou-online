@@ -123,6 +123,7 @@ async function runStaticChecks() {
     'ViaductAndCreekBridgeLayer',
     'LiuzhouMixCLayer',
     'LiuZongyuanStatueLayer',
+    'OrientalPearlTowerLayer',
     // Self-register internally via meshObstacles / obstacleGrid
     'SkyMonorailLayer',
     'PublicSchoolsLayer',

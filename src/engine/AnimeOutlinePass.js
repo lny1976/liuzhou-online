@@ -35,6 +35,7 @@ const INDOOR_HIGH_SKIP_ROOTS = new Set([
   'PublicSchoolsLayer',
   'LiuzhouMixCLayer',
   'LiuZongyuanStatueLayer',
+  'OrientalPearlTowerLayer',
   'CityLivingTraffic',
   'RiverRushCourse',
   'LiujiangFishingSystem',

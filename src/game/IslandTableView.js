@@ -18,6 +18,7 @@ export function filterMainland(engine) {
     'PublicSchoolsLayer',
     'LiuzhouMixCLayer',
     'LiuZongyuanStatueLayer',
+    'OrientalPearlTowerLayer',
   ]
     .map((name) => engine.getLayer?.(name))
     .filter(Boolean);

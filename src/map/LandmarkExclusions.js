@@ -7,6 +7,7 @@ import { LIUZHOU_LIBRARY_EXCLUSION } from './landmarks/LiuzhouLibrary.js';
 import { POLY_PLAZA_EXCLUSION } from './landmarks/PolyPlazaComplex.js';
 import { LIUZHOU_SPORTS_CENTER_EXCLUSION } from './landmarks/LiuzhouSportsCenter.js';
 import { YUFENG_MARKETS_EXCLUSIONS } from './landmarks/YufengMarketsHub.js';
+import { ORIENTAL_PEARL_EXCLUSION } from './landmarks/OrientalPearlTower.js';
 import { pointInRing } from './MapBounds.js';
 import { createStaticBoundsIndex } from './StaticBoundsIndex.js';
 
@@ -28,6 +29,7 @@ export const LANDMARK_EXCLUSION_ZONES = Object.freeze([
   POLY_PLAZA_EXCLUSION,
   LIUZHOU_SPORTS_CENTER_EXCLUSION,
   ...YUFENG_MARKETS_EXCLUSIONS,
+  ORIENTAL_PEARL_EXCLUSION,
   {id:'qingyun-lane-houses',name:'青云路南侧行屋',minX:-892,maxX:-825,minZ:202,maxZ:255,
     polygon:[[-882,203],[-825,215],[-827,228],[-830,254],[-891,242]]},
   {id:'hudong-north-covered-walk', minX:95,maxX:109,minZ:-2480,maxZ:-2426},

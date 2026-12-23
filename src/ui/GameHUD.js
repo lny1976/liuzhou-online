@@ -337,6 +337,7 @@ export function createGameHUD({
   schools = null,
   mixc = null,
   liuZongyuanStatue = null,
+  orientalPearlTower = null,
   multiplayer = null,
   remotePlayers = null,
   day1Director = null,
@@ -636,6 +637,10 @@ export function createGameHUD({
   const mixcYaw = Number.isFinite(mixcRef?.meta?.teleportYaw) ? mixcRef.meta.teleportYaw : 0.23;
   const statueTp = statueRef?.meta?.teleportPos || { x: 3892.0, z: 108.0 };
   const statueYaw = Number.isFinite(statueRef?.meta?.teleportYaw) ? statueRef.meta.teleportYaw : Math.PI * 0.5;
+  const pearlTp = orientalPearlTower?.meta?.teleportPos || { x: 1960.0, z: 0.0 };
+  const pearlYaw = Number.isFinite(orientalPearlTower?.meta?.teleportYaw)
+    ? orientalPearlTower.meta.teleportYaw
+    : Math.PI * 0.5;
   const extraPlayAnchors = [
     ...POOL_HALLS.map(({ id, name, road, district, x, y, z, yaw }) => ({
       id, name, shortLabel: name, x, y, z, yaw, isPlaySpot: true, isCraftedLandmark: true,
@@ -894,6 +899,18 @@ export function createGameHUD({
             searchText: '柳宗元雕像 柳宗元 静兰路 西江路 河东先生 唐柳州刺史 地标 实景精雕'.toLowerCase(),
           },
         ]),
+    {
+      name: '东方明珠塔（滨江观景）',
+      shortLabel: '东方明珠塔',
+      x: pearlTp.x,
+      y: Number.isFinite(pearlTp.y) ? pearlTp.y : 1.28,
+      z: pearlTp.z,
+      yaw: pearlYaw,
+      isOrientalPearlTower: true,
+      isCraftedLandmark: true,
+      subLabel: '河东东翼 · 城市绿地 · 360m 观光塔',
+      searchText: '东方明珠塔 东方明珠 明珠塔 观光塔 地标'.toLowerCase(),
+    },
     ...rawAnchors.map((a) => {
       if (!a) return a;
       const ov = a.id && LEGACY_ANCHOR_TELEPORT_OVERRIDES[a.id] ? LEGACY_ANCHOR_TELEPORT_OVERRIDES[a.id] : null;
@@ -4115,6 +4132,9 @@ export function createGameHUD({
     } else if (item.isLiuZongyuanStatue) {
       teleportOutdoorSafe(tx, tz, ty, yawOpts);
       toast('已传送至 柳宗元雕像（西江路×静兰路 30m 实景花岗岩雕像）');
+    } else if (item.isOrientalPearlTower) {
+      teleportOutdoorSafe(tx, tz, ty, yawOpts);
+      toast('已传送至 东方明珠塔观景点（河东东翼 · 360m 观光塔）');
     } else if (item.isSchool || item.type === 'school') {
       teleportOutdoorSafe(tx, tz, ty, yawOpts);
       const scToast =

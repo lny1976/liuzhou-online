@@ -1444,6 +1444,12 @@ function collectWorldDetailCullItems(
       const lsp = computeObjectWorldSphere(lzyLayer);
       if (lsp) pushMobileItem(lzyLayer, lsp, 850, Infinity);
     }
+    const pearlLayer = scene.getObjectByName('OrientalPearlTowerLayer');
+    if (pearlLayer && !mobileSeenSet.has(pearlLayer)) {
+      pearlLayer.updateMatrixWorld(true);
+      const psp = computeObjectWorldSphere(pearlLayer);
+      if (psp) pushMobileItem(pearlLayer, psp, 1200, Infinity);
+    }
     const nightLightsLayer = scene.getObjectByName('LiuzhouNightLightsLayer');
     if (nightLightsLayer && !seenSet.has(nightLightsLayer)) {
       seenSet.add(nightLightsLayer);

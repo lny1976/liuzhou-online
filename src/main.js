@@ -457,6 +457,7 @@ async function bootstrap() {
     import('./map/schools/index.js'),
     import('./map/landmarks/LiuzhouMixC.js'),
     import('./map/landmarks/LiuZongyuanStatue.js'),
+    import('./map/landmarks/OrientalPearlTower.js'),
     import('./net/MultiplayerClient.js'),
     import('./net/RemotePlayerManager.js'),
     import('./net/NetSyncFlags.js'),
@@ -1631,6 +1632,7 @@ async function bootstrap() {
     { createPublicSchoolsSystem, buildSchoolPreview },
     { createLiuzhouMixCLayer },
     { createLiuZongyuanStatueLayer },
+    { createOrientalPearlTowerLayer },
     { createMultiplayerClient },
     { createRemotePlayerManager },
     {
@@ -2812,9 +2814,14 @@ async function bootstrap() {
   statueGroup.name = 'LiuZongyuanStatueLayer';
   engine.addLayer('LiuZongyuanStatueLayer', statueGroup);
 
+  const pearlGroup = new THREE.Group();
+  pearlGroup.name = 'OrientalPearlTowerLayer';
+  engine.addLayer('OrientalPearlTowerLayer', pearlGroup);
+
   let realSchools = null;
   let realMixc = null;
   let realStatue = null;
+  let realPearl = null;
 
   // 移动端校园按需加载，先缓存不依赖三维模型的入口。打卡状态随账号实时读取。
   let schoolPreview = null;
@@ -2886,6 +2893,21 @@ async function bootstrap() {
     },
   };
 
+  const orientalPearlTower = {
+    get group() {
+      return realPearl?.group || pearlGroup;
+    },
+    get meta() {
+      return realPearl?.meta || { teleportPos: { x: 1960.0, z: 0.0 }, teleportYaw: Math.PI * 0.5 };
+    },
+    get stats() {
+      return realPearl?.stats || null;
+    },
+    update(dt, glow) {
+      realPearl?.update?.(dt, glow);
+    },
+  };
+
   const schoolAnchors = LIUZHOU_PUBLIC_SCHOOLS.map((s) => ({
     x: s.mainGate?.x ?? s.center?.x ?? 0,
     z: s.mainGate?.z ?? s.center?.z ?? 0,
@@ -2925,6 +2947,15 @@ async function bootstrap() {
       cx: 3892,
       cz: 108,
       radius: 1650,
+      done: false,
+    },
+    {
+      key: 'OrientalPearlTowerLayer',
+      kind: 'pearl',
+      layerKind: 'pearl',
+      cx: 2000,
+      cz: 0,
+      radius: 3600,
       done: false,
     },
     {
@@ -3018,6 +3049,14 @@ async function bootstrap() {
       registerLateStaticShadows(realStatue.group, true);
       realStatue.update?.(0, engine.getTimeOfDay() === 'night' ? 1 : 0);
       targetGroup = realStatue.group;
+    } else if (task.kind === 'pearl') {
+      realPearl = createOrientalPearlTowerLayer({ mapCtx });
+      pearlGroup.add(realPearl.group);
+      collision.registerWalkableLayer?.(realPearl.group, 'landmark');
+      obstacleGrid.addStaticLayer?.(realPearl.group);
+      registerLateStaticShadows(realPearl.group, true);
+      realPearl.update?.(0, engine.getTimeOfDay() === 'night' ? 1 : 0);
+      targetGroup = realPearl.group;
     }
 
     if (targetGroup && postBoot) {
@@ -4479,6 +4518,7 @@ async function bootstrap() {
     schools,
     mixc,
     liuZongyuanStatue,
+    orientalPearlTower,
     getExtraInteractPrompt: () => {
       const primary = resolvePrimaryFAction();
       if (primary) {
@@ -8550,6 +8590,7 @@ async function bootstrap() {
     schools?.update?.(dt, effectiveCityGlow, engine.camera.position);
     mixc?.update?.(dt, effectiveCityGlow);
     liuZongyuanStatue?.update?.(dt, effectiveNightGlow);
+    orientalPearlTower?.update?.(dt, effectiveNightGlow);
     if (!_tickFrame.luobozhouUpdated) {
       luobozhouSunsetBar?.setClayMode?.(isClayMode);
       luobozhouSunsetBar?.update?.(dt, elapsed, effectiveNightGlow, engine.camera.position);
@@ -9025,6 +9066,7 @@ async function bootstrap() {
       schools?.group,
       mixc?.group,
       liuZongyuanStatue?.group,
+      orientalPearlTower?.group,
       goldenAxis?.group,
     ]) {
       if (collisionLayer) {
@@ -9138,7 +9180,7 @@ async function bootstrap() {
   beginBootPhase(99, '绘制入城首帧…');
   const { runImmediatePreCull, runStagedMobileFirstFrameUpload } = createFirstFrameUpload({
     engine, player, detailCuller, perfManager, reportBootDiag, crossRiverBridges, viaductAndCreekBridges,
-    monorail, urbanDistricts, schools, landmarksLayer, liuZongyuanStatue, mixc,
+    monorail, urbanDistricts, schools, landmarksLayer, liuZongyuanStatue, mixc, orientalPearlTower,
   });
 
   function frameAutostart() {
@@ -9326,6 +9368,7 @@ async function bootstrap() {
     schools,
     mixc,
     liuZongyuanStatue,
+    orientalPearlTower,
     opsManager,
     cityAdScreens,
     o2oMerchants,
@@ -9439,6 +9482,7 @@ async function bootstrap() {
         schools: schools?.getStats?.() || null,
         mixc: mixc?.stats || null,
         liuZongyuanStatue: liuZongyuanStatue?.stats || null,
+        orientalPearlTower: orientalPearlTower?.stats || null,
         luobozhouSunsetBar: luobozhouSunsetBar?.stats || null,
         perf: perfManager.getTelemetry(),
         staticMerge: staticMergeStats,
