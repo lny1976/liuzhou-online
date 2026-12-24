@@ -1,4 +1,6 @@
-# LAYOUT.md — 《3D柳州O2O》7.4km × 6.0km 城中半岛与河东文昌总地图空间分区基准
+# LAYOUT.md — 《3D柳州O2O》7.4km × 8.8km 城中半岛、河东文昌与南扩片区总地图空间分区基准
+
+> 南向边界于 2026-12 由 `maxZ = 2000` 扩至 `maxZ = 4800`；其余三边不变。新增 `Z ∈ [2000, 4800]` 区域直接使用 `geometry.json` 既有实测地形、建筑、道路、水域与公园；真实小区/学校 POI 仍待原始 GIS 数据补齐后重跑 `scripts/extract-urban-districts.mjs`。
 
 > 地理数据以 [geometry.json](public/data/geometry.json) 和 [urban-districts.json](public/data/urban-districts.json) 为准。
 > 全城地标对照、`liuzhou-master-map-topdown.jpg` 和 `yufeng-maanshan-satellite.png` 属于外部参考资料，当前工程中未附带。

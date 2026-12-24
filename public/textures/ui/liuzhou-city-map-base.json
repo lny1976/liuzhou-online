@@ -5,7 +5,7 @@
     "minX": -3200,
     "maxX": 4200,
     "minZ": -4000,
-    "maxZ": 2000
+    "maxZ": 4800
   },
   "counts": {
     "buildings": 17502,
@@ -16,18 +16,18 @@
   "variants": {
     "mobile": {
       "url": "/public/textures/ui/liuzhou-city-map-base-2048.webp",
-      "width": 2048,
-      "height": 1661,
-      "S": 0.27675675675675676,
-      "bytes": 572394,
+      "width": 1723,
+      "height": 2048,
+      "S": 0.23272727272727273,
+      "bytes": 593126,
       "quality": 0.9
     },
     "desktop": {
       "url": "/public/textures/ui/liuzhou-city-map-base-4096.webp",
-      "width": 4096,
-      "height": 3322,
-      "S": 0.5535135135135135,
-      "bytes": 1182536,
+      "width": 3445,
+      "height": 4096,
+      "S": 0.46545454545454545,
+      "bytes": 1257930,
       "quality": 0.88
     }
   }

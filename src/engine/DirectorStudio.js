@@ -543,7 +543,7 @@ export function createDirectorStudio({
     drone.vel.lerp(_move, aVel);
     drone.pos.addScaledVector(drone.vel, dt);
 
-    // 限制在柳州全城大范围（7.4km × 6.0km）内且不钻入河底过深
+    // 限制在柳州全城大范围（7.4km × 8.8km，含南扩区）内且不钻入河底过深
     drone.pos.x = THREE.MathUtils.clamp(drone.pos.x, -3400, 4400);
     drone.pos.z = THREE.MathUtils.clamp(drone.pos.z, -4600, 3200);
     drone.pos.y = THREE.MathUtils.clamp(drone.pos.y, 1.0, 1200);

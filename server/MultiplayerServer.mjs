@@ -326,7 +326,7 @@ function isOtherworldWindow(nowMs = Date.now()) {
   return m >= 0 && m < 8;
 }
 
-const COORD_LIMIT_XZ = 4500;
+const COORD_LIMIT_XZ = 4800;
 const COORD_MIN_Y = -50;
 const COORD_MAX_Y = 600;
 

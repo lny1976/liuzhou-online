@@ -465,7 +465,7 @@ function spawnLiveRedPacketDrop({
     sponsorNick: String(sponsorNick || '官方运营组').slice(0, 24),
     x: Math.max(-4200, Math.min(4200, Number.isFinite(Number(x)) ? Number(x) : -446)),
     y: Math.max(-20, Math.min(400, Number.isFinite(Number(y)) ? Number(y) : -2.18)),
-    z: Math.max(-4200, Math.min(4200, Number.isFinite(Number(z)) ? Number(z) : 488)),
+    z: Math.max(-4200, Math.min(4800, Number.isFinite(Number(z)) ? Number(z) : 488)),
     district: String(district || '百里柳江').slice(0, 24),
     message: String(message || '官方全城福利红包雨，速来抢柳币！').slice(0, 32),
     totalCount: safeCount,

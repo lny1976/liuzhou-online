@@ -370,7 +370,7 @@ async function exercise(fixture, browser, mobile, check) {
         all, unique: new Set(items.map((i) => i.key)).size,
         play:items.filter(i => i.category === 'play').map(i=>i.id),
         docks:items.filter(i=>i.isBoatDock).length, traps:items.filter(i=>i.isSpeedTrap).length,
-        inside: items.every((a) => a.x >= -3200 && a.x <= 4200 && a.z >= -4000 && a.z <= 2000),
+        inside: items.every((a) => a.x >= -3200 && a.x <= 4200 && a.z >= -4000 && a.z <= 4800),
       };
     });
     const keys = new Set(state.markers.flatMap((p) => p.keys));
