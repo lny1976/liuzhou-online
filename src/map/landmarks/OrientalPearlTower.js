@@ -186,26 +186,100 @@ function makeBasePrimitives() {
     box: new THREE.BoxGeometry(1, 1, 1),
     cyl16: new THREE.CylinderGeometry(1, 1, 1, 16, 1, false),
     cyl24: new THREE.CylinderGeometry(1, 1, 1, 24, 1, false),
-    cylTaper: new THREE.CylinderGeometry(0.34, 1, 1, 14, 1, false),
-    sphere: new THREE.SphereGeometry(0.5, 24, 16),
-    sphereSmall: new THREE.SphereGeometry(0.5, 16, 12),
+    cyl32: new THREE.CylinderGeometry(1, 1, 1, 32, 1, false),
+    cyl48: new THREE.CylinderGeometry(1, 1, 1, 48, 1, false),
+    cylTaper: new THREE.CylinderGeometry(0.34, 1, 1, 20, 1, false),
+    sphere: new THREE.SphereGeometry(0.5, 32, 22),
+    sphereSmall: new THREE.SphereGeometry(0.5, 20, 14),
+    // 球面经线肋（XY 平面单位环，绕 Y 旋转形成 12/8 瓣分格）
+    meridianBig: new THREE.TorusGeometry(1.0, 0.018, 6, 40),
+    meridianSmall: new THREE.TorusGeometry(1.0, 0.028, 5, 24),
+    handrail: new THREE.TorusGeometry(1.0, 0.016, 5, 32),
+    // 十二瓣分色玻璃幕墙片（覆盖在主体球外 0.06m，与经线肋拼出经典「大珠小珠」分瓣）
+    petal12: new THREE.SphereGeometry(0.5, 4, 10, 0, Math.PI / 6),
+    petal8: new THREE.SphereGeometry(0.5, 4, 10, 0, Math.PI / 4),
   };
+}
+
+/**
+ * 给球体增加东方明珠标志性的「经纬分格 + 分色瓣」细节：
+ * - 沿球面纬度的细薄银白/深蓝环带（薄圆盘外露 0.18~0.28m，不会穿模）
+ * - 沿球面经度的凸起金属肋条（竖立圆环，贴球面外缘）
+ * - 赤道玻璃观景带外侧均匀窗棂，近景不再是一整块光滑色面
+ */
+function addPearlRibs(col, p, cx, cy, cz, radius, { meridians, latitudes, glassBand = false, petals = 0 }) {
+  const R = radius * 0.5;
+  const ringGeo = R > 9 ? p.cyl48 : p.cyl32;
+  const merGeo = R > 9 ? p.meridianBig : p.meridianSmall;
+  // 分色珍珠瓣（明暗交替，远看有「大珠小珠」的玻璃分瓣质感）
+  if (petals > 0) {
+    const petalGeo = petals === 12 ? p.petal12 : p.petal8;
+    for (let i = 0; i < petals; i++) {
+      const color = i % 2 === 0 ? PEARL_PINK_LIGHT : PEARL_PINK;
+      col.add(petalGeo, color, cx, cy, cz, radius + 0.12, radius + 0.12, radius + 0.12, 0, (i / petals) * Math.PI * 2, 0);
+    }
+  }
+  // 经线凸肋
+  for (let i = 0; i < meridians; i++) {
+    const a = (i / meridians) * Math.PI;
+    col.add(merGeo, SILVER, cx, cy, cz, R + 0.14, R + 0.14, R + 0.14, 0, a, 0);
+  }
+  // 纬线分格环带（避开赤道玻璃带中心，避免共面）
+  for (const lat of latitudes) {
+    const rad = Math.sqrt(Math.max(0, R * R - lat * lat)) + 0.22;
+    const color = Math.abs(lat) < R * 0.35 ? PEARL_WHITE : SILVER_DARK;
+    col.add(ringGeo, color, cx, cy + lat, cz, rad, 0.34, rad);
+  }
+  if (glassBand) {
+    // 赤道观光层外圈竖向窗棂（36 根，强化幕墙分格尺度）
+    const count = 36;
+    const gr = Math.sqrt(Math.max(0, R * R - 1.7 * 1.7)) + 0.16;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      col.add(p.box, SILVER, cx + Math.sin(a) * gr, cy, cz + Math.cos(a) * gr, 0.16, 3.6, 0.16, 0, a, 0);
+    }
+  }
+}
+
+/** 环形观光步道：上下扶手环 + 等距栏杆立柱（真环形细节，非实心圆盘） */
+function addBalustrade(col, p, radius, y, { posts = 36, height = 1.45 } = {}) {
+  const r = radius + 0.22;
+  col.add(p.handrail, SILVER, 0, y + height, 0, r, r, r, Math.PI / 2, 0, 0);
+  col.add(p.handrail, SILVER_DARK, 0, y + height * 0.48, 0, r, r, r, Math.PI / 2, 0, 0);
+  for (let i = 0; i < posts; i++) {
+    const a = (i / posts) * Math.PI * 2;
+    col.add(p.box, PEARL_WHITE, Math.sin(a) * r, y + height * 0.5, Math.cos(a) * r, 0.16, height, 0.16, 0, a, 0);
+  }
 }
 
 function disposePrimitives(p) {
   for (const k of Object.keys(p)) p[k].dispose();
 }
 
-/** 圆形双层花岗岩观景广场（walkable，不设障碍） */
+/** 圆形多层花岗岩观景广场（walkable，不设障碍） */
 function buildPlazaGeo(ox, oy, oz, rotY, p) {
   const col = createCollector(ox, oy, oz, rotY);
-  col.add(p.cyl24, PLAZA_DARK, 0, 0.10, 0, 28.0, 0.22, 28.0);
-  col.add(p.cyl24, PLAZA_LIGHT, 0, 0.28, 0, 25.4, 0.14, 25.4);
-  col.add(p.cyl24, PLAZA_DARK, 0, 0.38, 0, 12.2, 0.12, 12.2);
-  // 12 道浅色放射铺装线，保证近景有层次且不产生共面闪烁
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    col.add(p.box, SILVER, Math.sin(a) * 18.4, 0.357, Math.cos(a) * 18.4, 0.22, 0.02, 12.4, 0, a, 0);
+  col.add(p.cyl48, PLAZA_DARK, 0, 0.10, 0, 28.0, 0.22, 28.0);
+  col.add(p.cyl48, PLAZA_LIGHT, 0, 0.28, 0, 25.4, 0.14, 25.4);
+  // 三层同心台阶，把塔基与广场自然衔接
+  col.add(p.cyl48, PLAZA_DARK, 0, 0.38, 0, 12.4, 0.12, 12.4);
+  col.add(p.cyl48, PLAZA_LIGHT, 0, 0.50, 0, 11.0, 0.12, 11.0);
+  col.add(p.cyl48, PLAZA_DARK, 0, 0.62, 0, 9.7, 0.12, 9.7);
+  // 24 道浅色放射铺装线 + 两道同心嵌线，保证近景铺装尺度清晰
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    col.add(p.box, SILVER, Math.sin(a) * 18.8, 0.357, Math.cos(a) * 18.8, 0.14, 0.02, 12.6, 0, a, 0);
+  }
+  for (const r of [15.8, 23.6]) {
+    col.add(p.handrail, SILVER_DARK, 0, 0.36, 0, r, r, r, Math.PI / 2, 0, 0);
+  }
+  // 24 根景观矮柱（静态无光源，仅金属反光与顶端小球）
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2 + Math.PI / 24;
+    const x = Math.sin(a) * 26.6;
+    const z = Math.cos(a) * 26.6;
+    col.add(p.cyl16, SILVER_DARK, x, 0.82, z, 0.24, 0.95, 0.24);
+    col.add(p.sphereSmall, PEARL_WHITE, x, 1.34, z, 0.52, 0.52, 0.52);
   }
   const geo = mergeWithVertexColors(col.entries, { name: 'OrientalPearl_Plaza_Geo' });
   disposeTempEntries(col.entries);
@@ -215,13 +289,24 @@ function buildPlazaGeo(ox, oy, oz, rotY, p) {
 /** 地面碰撞体：中央基座 + 三足落地墩（仅此处注册 obstacle，避免高空结构形成空气墙） */
 function buildBaseObstaclesGeo(ox, oy, oz, rotY, p, legAngles) {
   const col = createCollector(ox, oy, oz, rotY);
-  col.add(p.cyl24, SILVER_DARK, 0, 14.9, 0, 8.6, 29.8, 8.6);
-  col.add(p.cyl24, PEARL_WHITE, 0, 30.4, 0, 9.3, 1.2, 9.3);
+  col.add(p.cyl32, SILVER_DARK, 0, 14.9, 0, 8.6, 29.8, 8.6);
+  col.add(p.cyl32, PEARL_WHITE, 0, 30.4, 0, 9.3, 1.2, 9.3);
+  col.add(p.cyl32, PLAZA_DARK, 0, 0.80, 0, 9.4, 0.36, 9.4);
+  // 基座分段箍环与 12 根竖向装饰肋
+  for (const y of [6.2, 14.0, 22.0, 28.6]) {
+    col.add(p.cyl32, y === 14.0 ? GOLD : PEARL_WHITE, 0, y, 0, 8.92, 0.55, 8.92);
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    col.add(p.box, SILVER, Math.sin(a) * 8.68, 15.2, Math.cos(a) * 8.68, 0.34, 27.6, 0.34, 0, a, 0);
+  }
   for (const a of legAngles) {
     const fx = Math.sin(a) * 21.4;
     const fz = Math.cos(a) * 21.4;
-    col.add(p.cyl16, SILVER_DARK, fx, 2.4, fz, 4.4, 4.8, 4.4);
-    col.add(p.cyl16, PEARL_WHITE, fx, 5.1, fz, 4.7, 0.6, 4.7);
+    col.add(p.cyl24, PLAZA_DARK, fx, 0.78, fz, 4.9, 0.40, 4.9);
+    col.add(p.cyl24, SILVER_DARK, fx, 2.4, fz, 4.4, 4.8, 4.4);
+    col.add(p.cyl24, PEARL_WHITE, fx, 5.1, fz, 4.7, 0.6, 4.7);
+    col.add(p.cyl24, GOLD, fx, 3.9, fz, 4.58, 0.42, 4.58);
   }
   const geo = mergeWithVertexColors(col.entries, { name: 'OrientalPearl_BaseObstacles_Geo' });
   disposeTempEntries(col.entries);
@@ -231,6 +316,10 @@ function buildBaseObstaclesGeo(ox, oy, oz, rotY, p, legAngles) {
 /** 三根斜撑 + 三根直筒 + 中心筒 + 观光环廊 + 塔尖（高空结构，不参与地面碰撞） */
 function buildStructureGeo(ox, oy, oz, rotY, p, legAngles) {
   const col = createCollector(ox, oy, oz, rotY);
+  const legPoint = (a, y) => {
+    const t = Math.max(0, Math.min(1, (y - 4.8) / (98.0 - 4.8)));
+    return [Math.sin(a) * (21.4 * (1 - t) + 5.6 * t), Math.cos(a) * (21.4 * (1 - t) + 5.6 * t)];
+  };
 
   for (const a of legAngles) {
     const sx = Math.sin(a) * 21.4;
@@ -238,38 +327,66 @@ function buildStructureGeo(ox, oy, oz, rotY, p, legAngles) {
     const ex = Math.sin(a) * 5.6;
     const ez = Math.cos(a) * 5.6;
     // 三根巨型钢筒斜撑：从落地墩直抵下球体底部（y = 4.8 .. 98）
-    col.addBetween(p.cyl16, PEARL_WHITE, sx, 4.8, sz, ex, 98.0, ez, 3.05);
-    // 斜撑中段金色箍环与下端银色抱箍（三渲二硬轮廓层次）
-    const mx = sx * 0.52 + ex * 0.48;
-    const mz = sz * 0.52 + ez * 0.48;
-    col.add(p.cyl16, GOLD, mx, 52.0, mz, 3.35, 1.1, 3.35);
-    const lx = sx * 0.84 + ex * 0.16;
-    const lz = sz * 0.84 + ez * 0.16;
-    col.add(p.cyl16, SILVER_DARK, lx, 19.0, lz, 3.30, 1.4, 3.30);
+    col.addBetween(p.cyl32, PEARL_WHITE, sx, 4.8, sz, ex, 98.0, ez, 3.05);
+    // 沿斜撑等距分布 9 道法兰箍环（银白/金色交替，形成清晰的钢结构分节）
+    for (let i = 1; i <= 9; i++) {
+      const y = 4.8 + (98.0 - 4.8) * (i / 10);
+      const [px, pz] = legPoint(a, y);
+      const color = i === 5 ? GOLD : i % 2 === 0 ? SILVER_DARK : PEARL_WHITE;
+      col.add(p.cyl24, color, px, y, pz, 3.36, i === 5 ? 1.15 : 0.65, 3.36);
+    }
     // 三根垂直主筒：下球体 -> 上球体（y = 98 .. 248）
     const vx = Math.sin(a) * 6.2;
     const vz = Math.cos(a) * 6.2;
-    col.add(p.cyl16, PEARL_WHITE, vx, 173.0, vz, 2.45, 150.0, 2.45);
-    col.add(p.cyl16, PEARL_PINK, vx, 173.0, vz, 2.58, 1.2, 2.58);
+    col.add(p.cyl24, PEARL_WHITE, vx, 173.0, vz, 2.45, 150.0, 2.45);
+    // 主筒分段环带 + 朝外竖向玻璃窗带
+    for (let y = 108; y <= 240; y += 12) {
+      col.add(p.cyl24, y % 24 === 0 ? GOLD : SILVER_DARK, vx, y, vz, 2.60, 0.42, 2.60);
+    }
+    col.add(p.box, GLASS_DARK, Math.sin(a) * 8.68, 178.0, Math.cos(a) * 8.68, 0.55, 132.0, 0.28, 0, a, 0);
+    const ra = a + 0.58;
+    col.add(p.box, PEARL_PINK, vx + Math.sin(ra) * 2.48, 178.0, vz + Math.cos(ra) * 2.48, 0.32, 134.0, 0.32, 0, ra, 0);
   }
-  // 斜撑水平联系环梁（y = 58）与中心核心筒
-  col.add(p.cyl24, SILVER, 0, 58.0, 0, 15.2, 1.5, 15.2);
-  col.add(p.cyl24, PEARL_WHITE, 0, 174.0, 0, 3.2, 152.0, 3.2);
 
-  // 下球体观光环廊（半径 24m，厚实 3D 环板 + 护栏立柱，杜绝纸片感）
-  col.add(p.cyl24, SILVER, 0, 104.2, 0, 24.0, 1.8, 24.0);
-  col.add(p.cyl24, PEARL_WHITE, 0, 105.8, 0, 24.4, 0.55, 24.4);
+  // 斜撑之间的四层水平钢联系梁（真实桁架层次，避免三根斜撑像孤立圆柱）
+  for (const y of [22.0, 41.0, 60.0, 79.0]) {
+    for (let i = 0; i < 3; i++) {
+      const [x1, z1] = legPoint(legAngles[i], y);
+      const [x2, z2] = legPoint(legAngles[(i + 1) % 3], y);
+      col.addBetween(p.box, SILVER_DARK, x1, y, z1, x2, y, z2, 0.72);
+    }
+  }
+  // 中心核心筒（分段环带）
+  col.add(p.cyl32, PEARL_WHITE, 0, 174.0, 0, 3.2, 152.0, 3.2);
+  for (let y = 106; y <= 242; y += 17) {
+    col.add(p.cyl32, SILVER_DARK, 0, y, 0, 3.35, 0.48, 3.35);
+  }
+
+  // 下球体观光环廊（半径 24m，楼板 + 48 根栏杆立柱 + 双层扶手）
+  col.add(p.cyl48, SILVER, 0, 104.2, 0, 24.0, 1.8, 24.0);
+  col.add(p.cyl48, PEARL_WHITE, 0, 105.8, 0, 24.4, 0.55, 24.4);
+  addBalustrade(col, p, 24.4, 106.05, { posts: 48, height: 1.45 });
   // 上球体上下两层观光平台 / 旋转餐厅托环
-  col.add(p.cyl24, SILVER, 0, 234.6, 0, 21.0, 1.7, 21.0);
-  col.add(p.cyl24, PEARL_WHITE, 0, 236.0, 0, 21.4, 0.50, 21.4);
-  col.add(p.cyl24, SILVER, 0, 261.0, 0, 19.8, 1.5, 19.8);
-  col.add(p.cyl24, PEARL_WHITE, 0, 262.2, 0, 20.2, 0.45, 20.2);
+  col.add(p.cyl48, SILVER, 0, 234.6, 0, 21.0, 1.7, 21.0);
+  col.add(p.cyl48, PEARL_WHITE, 0, 236.0, 0, 21.4, 0.50, 21.4);
+  addBalustrade(col, p, 21.4, 236.25, { posts: 42, height: 1.35 });
+  col.add(p.cyl48, SILVER, 0, 261.0, 0, 19.8, 1.5, 19.8);
+  col.add(p.cyl48, PEARL_WHITE, 0, 262.2, 0, 20.2, 0.45, 20.2);
+  addBalustrade(col, p, 20.2, 262.42, { posts: 36, height: 1.25 });
 
-  // 上球体至太空舱的承接桁架柱 + 塔尖（y = 266 .. 360）
-  col.add(p.cyl16, PEARL_WHITE, 0, 292.0, 0, 2.9, 52.0, 2.9);
+  // 上球体至太空舱的承接桁架柱 + 多段天线塔尖（y = 266 .. 360）
+  col.add(p.cyl32, PEARL_WHITE, 0, 292.0, 0, 2.9, 52.0, 2.9);
+  for (let y = 272; y <= 312; y += 8) {
+    col.add(p.cyl24, SILVER_DARK, 0, y, 0, 3.05, 0.40, 3.05);
+  }
   col.add(p.cylTaper, PEARL_WHITE, 0, 340.5, 0, 2.8, 39.0, 2.8);
   for (const [y, r] of [[331, 2.4], [343, 1.8], [352, 1.3]]) {
-    col.add(p.cyl16, PEARL_PINK, 0, y, 0, r, 1.1, r);
+    col.add(p.cyl24, PEARL_PINK, 0, y, 0, r, 1.1, r);
+    col.add(p.cyl24, SILVER, 0, y + 0.75, 0, r * 1.18, 0.28, r * 1.18);
+  }
+  // 天线底部十字稳定翼片
+  for (let i = 0; i < 4; i++) {
+    col.add(p.box, SILVER_DARK, 0, 334.0, 0, 0.24, 7.2, 4.8, 0, (i / 4) * Math.PI, 0);
   }
 
   const geo = mergeWithVertexColors(col.entries, { name: 'OrientalPearl_Structure_Geo' });
@@ -277,7 +394,7 @@ function buildStructureGeo(ox, oy, oz, rotY, p, legAngles) {
   return geo;
 }
 
-/** 11 颗标志性球体（下大球、上大球、太空舱、5 颗串珠、3 颗足珠）与珍珠白环带 */
+/** 11 颗标志性球体（下大球、上大球、太空舱、5 颗串珠、3 颗足珠）与经纬分格 */
 function buildPearlsGeo(ox, oy, oz, rotY, p, legAngles) {
   const col = createCollector(ox, oy, oz, rotY);
 
@@ -286,19 +403,33 @@ function buildPearlsGeo(ox, oy, oz, rotY, p, legAngles) {
     const fx = Math.sin(a) * 21.4;
     const fz = Math.cos(a) * 21.4;
     col.add(p.sphereSmall, PEARL_PINK_LIGHT, fx, 7.6, fz, 7.0, 7.0, 7.0);
-    col.add(p.cyl16, PEARL_WHITE, fx, 7.6, fz, 3.56, 0.55, 3.56);
+    addPearlRibs(col, p, fx, 7.6, fz, 7.0, { meridians: 6, latitudes: [-1.9, 1.9] });
+    col.add(p.cyl32, PEARL_WHITE, fx, 7.6, fz, 3.56, 0.55, 3.56);
+    col.add(p.cyl32, SILVER_DARK, fx, 7.6, fz, 3.65, 0.22, 3.65);
   }
 
-  // 下球体：中心 y=112，直径 42m
+  // 下球体：中心 y=112，直径 42m（12 瓣分色 + 经纬肋 + 赤道幕墙窗棂）
   col.add(p.sphere, PEARL_PINK, 0, 112.0, 0, 42.0, 42.0, 42.0);
-  col.add(p.cyl24, PEARL_WHITE, 0, 101.0, 0, 14.1, 1.15, 14.1);
-  col.add(p.cyl24, PEARL_WHITE, 0, 123.0, 0, 14.1, 1.15, 14.1);
-  col.add(p.cyl24, PEARL_PINK_LIGHT, 0, 112.0, 0, 21.15, 0.65, 21.15);
+  addPearlRibs(col, p, 0, 112.0, 0, 42.0, {
+    petals: 12,
+    meridians: 12,
+    latitudes: [-16.0, -11.0, -5.5, 5.5, 11.0, 16.0],
+    glassBand: true,
+  });
+  col.add(p.cyl48, PEARL_WHITE, 0, 101.0, 0, 14.1, 1.15, 14.1);
+  col.add(p.cyl48, PEARL_WHITE, 0, 123.0, 0, 14.1, 1.15, 14.1);
+  col.add(p.cyl48, PEARL_PINK_LIGHT, 0, 112.0, 0, 21.15, 0.65, 21.15);
 
   // 上球体：中心 y=248，直径 36m
   col.add(p.sphere, PEARL_PINK, 0, 248.0, 0, 36.0, 36.0, 36.0);
-  col.add(p.cyl24, PEARL_WHITE, 0, 238.8, 0, 12.1, 1.05, 12.1);
-  col.add(p.cyl24, PEARL_WHITE, 0, 257.2, 0, 12.1, 1.05, 12.1);
+  addPearlRibs(col, p, 0, 248.0, 0, 36.0, {
+    petals: 12,
+    meridians: 12,
+    latitudes: [-13.5, -9.5, -4.8, 4.8, 9.5, 13.5],
+    glassBand: true,
+  });
+  col.add(p.cyl48, PEARL_WHITE, 0, 238.8, 0, 12.1, 1.05, 12.1);
+  col.add(p.cyl48, PEARL_WHITE, 0, 257.2, 0, 12.1, 1.05, 12.1);
 
   // 5 颗串珠：沿三根主筒错落排布（y = 152..216）
   const beadSpecs = [
@@ -313,30 +444,46 @@ function buildPearlsGeo(ox, oy, oz, rotY, p, legAngles) {
     const bx = Math.sin(a) * 6.2;
     const bz = Math.cos(a) * 6.2;
     col.add(p.sphereSmall, color, bx, y, bz, 8.4, 8.4, 8.4);
-    col.add(p.cyl16, PEARL_WHITE, bx, y, bz, 4.24, 0.42, 4.24);
+    addPearlRibs(col, p, bx, y, bz, 8.4, { meridians: 6, latitudes: [-2.25, 2.25] });
+    col.add(p.cyl32, PEARL_WHITE, bx, y, bz, 4.24, 0.42, 4.24);
   }
 
   // 太空舱：中心 y=318，直径 14m
   col.add(p.sphereSmall, PEARL_PINK, 0, 318.0, 0, 14.0, 14.0, 14.0);
-  col.add(p.cyl24, PEARL_WHITE, 0, 318.0, 0, 7.06, 0.85, 7.06);
-  col.add(p.cyl16, GOLD, 0, 324.2, 0, 3.6, 0.75, 3.6);
+  addPearlRibs(col, p, 0, 318.0, 0, 14.0, { petals: 8, meridians: 8, latitudes: [-4.4, 4.4] });
+  col.add(p.cyl32, PEARL_WHITE, 0, 318.0, 0, 7.06, 0.85, 7.06);
+  col.add(p.cyl32, GOLD, 0, 324.2, 0, 3.6, 0.75, 3.6);
 
   const geo = mergeWithVertexColors(col.entries, { name: 'OrientalPearl_Pearls_Geo' });
   disposeTempEntries(col.entries);
   return geo;
 }
 
-/** 深蓝玻璃观光带：下/上球体赤道环、太空舱窗带与环廊幕墙 */
+/** 深蓝玻璃观光带：下/上球体赤道环、太空舱窗带与环廊幕墙（含细窗框） */
 function buildGlassGeo(ox, oy, oz, rotY, p) {
   const col = createCollector(ox, oy, oz, rotY);
-  col.add(p.cyl24, GLASS_DARK, 0, 112.0, 0, 21.35, 3.4, 21.35);
-  col.add(p.cyl24, GLASS_BLUE, 0, 112.0, 0, 21.48, 1.1, 21.48);
-  col.add(p.cyl24, GLASS_DARK, 0, 248.0, 0, 18.35, 3.0, 18.35);
-  col.add(p.cyl24, GLASS_BLUE, 0, 248.0, 0, 18.48, 1.0, 18.48);
-  col.add(p.cyl24, GLASS_DARK, 0, 318.0, 0, 7.10, 1.8, 7.10);
-  // 观光环廊外圈玻璃护栏（有厚度的环带而非纸片）
-  col.add(p.cyl24, GLASS_BLUE, 0, 106.4, 0, 24.46, 1.35, 24.46);
-  col.add(p.cyl24, GLASS_BLUE, 0, 236.7, 0, 21.46, 1.20, 21.46);
+  // 下球体赤道观光层：深色幕墙 + 蓝色高光带 + 上下金属窗框
+  col.add(p.cyl48, GLASS_DARK, 0, 112.0, 0, 21.35, 3.4, 21.35);
+  col.add(p.cyl48, GLASS_BLUE, 0, 112.0, 0, 21.48, 1.1, 21.48);
+  col.add(p.cyl48, SILVER, 0, 110.25, 0, 21.50, 0.22, 21.50);
+  col.add(p.cyl48, SILVER, 0, 113.75, 0, 21.50, 0.22, 21.50);
+  // 上球体旋转餐厅幕墙
+  col.add(p.cyl48, GLASS_DARK, 0, 248.0, 0, 18.35, 3.0, 18.35);
+  col.add(p.cyl48, GLASS_BLUE, 0, 248.0, 0, 18.48, 1.0, 18.48);
+  col.add(p.cyl48, SILVER, 0, 246.45, 0, 18.50, 0.20, 18.50);
+  col.add(p.cyl48, SILVER, 0, 249.55, 0, 18.50, 0.20, 18.50);
+  // 太空舱环形舷窗
+  col.add(p.cyl32, GLASS_DARK, 0, 318.0, 0, 7.10, 1.8, 7.10);
+  col.add(p.cyl32, GLASS_BLUE, 0, 318.0, 0, 7.20, 0.55, 7.20);
+  // 观光环廊外圈玻璃幕墙（48 根细窗棂，与栏杆立柱呼应）
+  for (const [y, r, h] of [[106.4, 24.46, 1.35], [236.7, 21.46, 1.20], [262.8, 20.26, 1.10]]) {
+    col.add(p.cyl48, GLASS_BLUE, 0, y, 0, r, h, r);
+    const posts = 48;
+    for (let i = 0; i < posts; i++) {
+      const a = (i / posts) * Math.PI * 2;
+      col.add(p.box, SILVER_DARK, Math.sin(a) * (r + 0.05), y, Math.cos(a) * (r + 0.05), 0.12, h + 0.08, 0.12, 0, a, 0);
+    }
+  }
   const geo = mergeWithVertexColors(col.entries, { name: 'OrientalPearl_Glass_Geo' });
   disposeTempEntries(col.entries);
   return geo;
