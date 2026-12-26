@@ -18,7 +18,11 @@ server/data/
 *.db-wal
 
 # Local AI workspace & tool caches
-.agents/
+# .agents/rules/ 是发布门禁要求的永久契约文档（verify:style ST7/ST8、releaseFiles），
+# 必须随仓库版本管理；其余 .agents 内容仍是本地工具缓存，保持忽略。
+.agents/*
+!.agents/rules/
+!.agents/rules/**
 
 # Manual snapshots, archives & large reference/marketing media
 .backups/
