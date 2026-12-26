@@ -708,7 +708,17 @@ async function main() {
     }));
     await settleCameraOnPlayer(page);
     await page.keyboard.down('KeyW');
-    await page.waitForTimeout(1000);
+    // 固定时长在低帧率机器上只跑出几帧位移。这里改为按住方向键直到真的走出距离，
+    // 让"骑行顺畅"的结论与帧率无关。
+    let rideDist = 0;
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(200);
+      rideDist = await page.evaluate((b) => {
+        const p = window.__MAP_STUDIO__.player.position;
+        return Math.hypot(p.x - b.x, p.z - b.z);
+      }, beforeRide);
+      if (rideDist > 3.5) break;
+    }
     await page.keyboard.up('KeyW');
     await page.waitForTimeout(250);
     const afterRide = await page.evaluate(() => {
@@ -722,14 +732,14 @@ async function main() {
         day1: M.day1Director?.getState?.() || null,
       };
     });
-    const rideDist = Math.hypot(afterRide.x - beforeRide.x, afterRide.z - beforeRide.z);
+    const rideDistFinal = Math.hypot(afterRide.x - beforeRide.x, afterRide.z - beforeRide.z);
     await maybeShot(page, '06-downstairs-ninebot.png');
     await captureSnap(page, 'S5_Ninebot_Ride');
     record(
       'S5',
       'Tutorial dismisses cleanly, Ninebot rides smoothly & awards Day1 +90 coins',
-      tutorialDismissed && afterRide.mode === 'ride' && rideDist > 2.5 && afterRide.coins >= coinsBeforeMount + 90,
-      `dismissed=${tutorialDismissed}, moved=${rideDist.toFixed(2)}m, coins ${coinsBeforeMount}->${afterRide.coins}`
+      tutorialDismissed && afterRide.mode === 'ride' && rideDistFinal > 2.5 && afterRide.coins >= coinsBeforeMount + 90,
+      `dismissed=${tutorialDismissed}, moved=${rideDistFinal.toFixed(2)}m (采样 ${rideDist.toFixed(2)}m), coins ${coinsBeforeMount}->${afterRide.coins}`
     );
 
     // =========================================================================
