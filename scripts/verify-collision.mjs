@@ -22,6 +22,8 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { isWebglErrorMessage } from './lib/webglLog.mjs';
+import { settleCameraOnPlayer } from './lib/settleCamera.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.resolve(__dirname, '..');
@@ -323,7 +325,7 @@ async function runLiveChecks() {
     });
     page.on('console', (msg) => {
       const text = msg.text();
-      if (/WebGL|Shader Error|INVALID_OPERATION|GL_INVALID|THREE\.WebGLProgram/i.test(text)) {
+      if (isWebglErrorMessage(text)) {
         webglErrors.push(text);
         console.error('  [webgl]', text);
       }
@@ -370,6 +372,7 @@ async function runLiveChecks() {
         M.player.teleport(-466.4, 449, 7.6, { yaw: 0, exact: true, silent: true });
         return M.player.position.y;
       });
+      await settleCameraOnPlayer(page);
       await page.keyboard.down('KeyW');
       await page.waitForTimeout(480);
       await page.keyboard.up('KeyW');
@@ -396,6 +399,7 @@ async function runLiveChecks() {
       const p = M.player.position;
       return { x: p.x, y: p.y, z: p.z, stuck: M.obstacleGrid.blockedAt(p.x, p.z, 0.32, p.y + 0.38, p.y + 1.7) };
     });
+    await settleCameraOnPlayer(page);
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(600);
     await page.keyboard.up('KeyW');
@@ -430,6 +434,7 @@ async function runLiveChecks() {
       };
     });
     await startTrace(page, { vehicle: 'car' });
+    await settleCameraOnPlayer(page);
     await page.keyboard.down('KeyW');
     let minCarDist = Infinity;
     let maxZRel = -Infinity;
@@ -505,6 +510,7 @@ async function runLiveChecks() {
       M.player.carState.speed = 0;
       return { startX: 171.5, deckY };
     });
+    await settleCameraOnPlayer(page);
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(1600);
     await page.keyboard.up('KeyW');
@@ -967,6 +973,7 @@ async function runLiveChecks() {
     });
     let copingWalkResult = { found: false };
     if (copingWalkSetup.found) {
+      await settleCameraOnPlayer(page);
       await page.keyboard.down('KeyW');
       let maxY = -Infinity;
       let everInWater = false;
@@ -1025,6 +1032,7 @@ async function runLiveChecks() {
         return { sx, sz, sy: +sy.toFixed(2) };
       }, f);
       // Phase 1: Walk straight into footing with KeyW (must NOT clip inside!)
+      await settleCameraOnPlayer(page);
       await page.keyboard.down('KeyW');
       let walkClippedInside = false;
       for (let i = 0; i < 10; i++) {
@@ -1136,6 +1144,7 @@ async function runLiveChecks() {
       return { bike: b, rmBlocked: Boolean(rmCenter.blocked) };
     });
     await startTrace(page, { vehicle: 'bike' });
+    await settleCameraOnPlayer(page);
     await page.keyboard.down('KeyW');
     let minMotoDist = Infinity;
     for (let i = 0; i < 12; i++) {
@@ -1193,6 +1202,7 @@ async function runLiveChecks() {
       M.player.bikeState.speed = 0;
       return { startX: 171.5, deckY };
     });
+    await settleCameraOnPlayer(page);
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(350);
     await page.keyboard.down('KeyD');
@@ -1313,6 +1323,7 @@ async function runLiveChecks() {
         M.player.bikeState.speed = 1.8;
         return { launchCountBefore: M.player.getCrashState?.().launchCount ?? 0 };
       }, bikeId);
+      await settleCameraOnPlayer(page);
       await page.keyboard.down('KeyW');
       await page.waitForTimeout(320);
       await page.keyboard.up('KeyW');
@@ -1383,6 +1394,7 @@ async function runLiveChecks() {
 
       // Accelerate hard with real KeyW + ShiftLeft until crash-launch triggers (up to 3.4s)
       await page.keyboard.down('ShiftLeft');
+      await settleCameraOnPlayer(page);
       await page.keyboard.down('KeyW');
       const seenPhases = new Set();
       let triggered = false;
@@ -1686,7 +1698,7 @@ async function runLiveChecks() {
     );
     record('runtime', 'RoadNetworkLayer guardrails solid', probes.roadGuardrailPosts.found && (probes.roadGuardrailPosts.blocked || probes.roadGuardrailPosts.blockedExact), JSON.stringify(probes.roadGuardrailPosts));
     record('runtime', 'TerrainAndRiverLayer embankment posts solid', probes.embankmentPosts.found && (probes.embankmentPosts.blocked || probes.embankmentPosts.blockedExact), JSON.stringify(probes.embankmentPosts));
-    record('runtime', 'Image 1: EmbankmentCopingCap walkable step-up & handrail blocks river (probe + live KeyW)', probes.embankmentCopingCheck.found && probes.embankmentCopingCheck.railStillSolid && copingWalkResult.found && copingWalkResult.steppedUp && copingWalkResult.stoppedLandward, JSON.stringify({ probe: probes.embankmentCopingCheck, live: copingWalkResult }));
+    record('runtime', 'Image 1: EmbankmentCopingCap walkable step-up & handrail blocks river (probe + live KeyW)', probes.embankmentCopingCheck.found && probes.embankmentCopingCheck.railStillSolid && copingWalkResult.found && copingWalkResult.steppedUp && copingWalkResult.stoppedLandward, JSON.stringify({ probe: probes.embankmentCopingCheck, live: copingWalkResult, setup: copingWalkSetup }));
     record('runtime', 'Image 2: Monorail station pier footing & track pier bases block side walk & land cleanly on top (probe + live KeyW/Space)', probes.monorailFootingCheck.found && probes.monorailFootingCheck.sideBlocked && probes.monorailFootingCheck.landsOnTop && probes.monorailTrackBaseCheck.found && probes.monorailTrackBaseCheck.sideBlocked && probes.monorailTrackBaseCheck.landsOnTop && footingLiveResult.found && !footingLiveResult.walkClippedInside && !footingLiveResult.jumpClippedInside, JSON.stringify({ station: probes.monorailFootingCheck, trackBase: probes.monorailTrackBaseCheck, live: footingLiveResult }));
     record('runtime', 'Images 3/4: RoadEmbankmentWalls skipAnimeOutline=true while keeping obstacle=true & obstacleGrid solid', probes.roadEmbankmentOutlineCheck.total > 0 && probes.roadEmbankmentOutlineCheck.skipOutline === probes.roadEmbankmentOutlineCheck.total && probes.roadEmbankmentOutlineCheck.obstacle === probes.roadEmbankmentOutlineCheck.total && probes.roadEmbankmentOutlineCheck.gridBlocked, JSON.stringify(probes.roadEmbankmentOutlineCheck));
     record('runtime', 'Image 5: AnimeOutlinePass water beds present, skipped cleanly with 0 WebGL errors', probes.outlineWaterMeshes.hasRiverBedPlate && probes.outlineWaterMeshes.hasInlandPonds && webglErrors.length === 0, JSON.stringify(probes.outlineWaterMeshes));

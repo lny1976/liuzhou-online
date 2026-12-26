@@ -27,6 +27,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { createMultiplayerServer } from '../server/MultiplayerServer.mjs';
+import { isWebglErrorMessage } from './lib/webglLog.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.resolve(__dirname, '..');
@@ -328,7 +329,7 @@ async function runLiveChecks() {
     });
     page.on('console', (msg) => {
       const text = msg.text();
-      if (/WebGL|Shader Error|INVALID_OPERATION|GL_INVALID|THREE\.WebGLProgram/i.test(text)) {
+      if (isWebglErrorMessage(text)) {
         webglErrors.push(text);
       }
       if (msg.type() === 'error') {

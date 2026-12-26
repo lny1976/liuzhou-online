@@ -41,6 +41,12 @@ function backup(file, seconds = 15) {
     encoding: 'utf8',
   });
 }
+// deploy/backup-db.sh 依赖 sqlite3 CLI（Ubuntu 服务器标准组件）。
+// 本机没有该命令时跳过备份用例，而不是把"缺少外部工具"判成产品缺陷。
+function hasSqlite3Cli() {
+  const probe = spawnSync('sqlite3', ['-version'], { encoding: 'utf8' });
+  return !probe.error && probe.status === 0;
+}
 function resident(store, name) {
   return store.registerUserAtomic({
     username: name,
@@ -80,6 +86,10 @@ function verifyProxyConfig() {
 function verifyBackup() {
   mkdirSync(backupDir);
   check('数据库缺失会报警并退出', backup(join(dir, 'missing.db')).status, 1);
+  if (!hasSqlite3Cli()) {
+    console.log('[跳过] 独占锁超时与在线备份用例：本机缺少 sqlite3 CLI（部署机 Ubuntu 标准组件自带）');
+    return;
+  }
   const lockFile = join(dir, 'busy.db');
   const lock = new DatabaseSync(lockFile);
   try {

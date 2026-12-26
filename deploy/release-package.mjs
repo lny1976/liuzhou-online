@@ -14,7 +14,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const manifestName = 'release-manifest.json';
@@ -107,8 +107,12 @@ export async function activeRelease(root) {
   const link = join(root, 'current');
   if (!(await exists(link))) return '';
   const target = await readlink(link);
-  const name = target.slice('releases/'.length);
-  assert.ok(target.startsWith('releases/') && validRelease(name), '当前链接未指向本项目版本目录');
+  // Windows 的 fs.symlink 会把目标规范化为绝对路径，这里统一换算成相对 root 的相对路径，
+  // 保证 Windows 与 Linux 的指针校验完全一致。
+  const relativeTarget = isAbsolute(target) ? relative(root, target) : target;
+  const normalized = relativeTarget.split(sep).join('/');
+  const name = normalized.slice('releases/'.length);
+  assert.ok(normalized.startsWith('releases/') && validRelease(name), '当前链接未指向本项目版本目录');
   return name;
 }
 const hashedAsset = /^dist\/(?:admin\/)?assets\/[\w.-]+$/;
@@ -167,7 +171,22 @@ export async function selectRelease(root, name, expected) {
   const tmp = join(root, '.switch-' + randomUUID());
   await symlink(target, tmp);
   try {
-    await rename(tmp, current);
+    try {
+      await rename(tmp, current);
+    } catch (err) {
+      if (err.code !== 'EPERM' && err.code !== 'EEXIST') throw err;
+      // Windows 不允许 rename 直接覆盖已存在的符号链接。
+      // 先把旧指针移到一旁，再把新指针换上，切换窗口内旧版本始终可用。
+      const retired = join(root, '.retired-' + randomUUID());
+      await rename(current, retired);
+      try {
+        await rename(tmp, current);
+      } finally {
+        await unlink(retired).catch((e) => {
+          if (e.code !== 'ENOENT') throw e;
+        });
+      }
+    }
   } finally {
     await unlink(tmp).catch((e) => {
       if (e.code !== 'ENOENT') throw e;

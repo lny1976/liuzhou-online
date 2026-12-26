@@ -35,6 +35,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { isWebglErrorMessage } from './lib/webglLog.mjs';
+import { settleCameraOnPlayer } from './lib/settleCamera.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.resolve(__dirname, '..');
@@ -365,7 +367,7 @@ async function main() {
     });
     page.on('console', (msg) => {
       const text = msg.text();
-      if (/WebGL|Shader Error|INVALID_OPERATION|GL_INVALID|THREE\.WebGLProgram/i.test(text)) {
+      if (isWebglErrorMessage(text)) {
         webglErrors.push(text);
       }
       if (msg.type() === 'error' && !/^Failed to load resource:.*404\b/i.test(text)) {
@@ -704,6 +706,7 @@ async function main() {
       x: window.__MAP_STUDIO__.player.position.x,
       z: window.__MAP_STUDIO__.player.position.z,
     }));
+    await settleCameraOnPlayer(page);
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(1000);
     await page.keyboard.up('KeyW');
@@ -802,6 +805,7 @@ async function main() {
         activeCar: M.player.activeVehicle,
       };
     });
+    await settleCameraOnPlayer(page);
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(1100);
     await page.keyboard.up('KeyW');

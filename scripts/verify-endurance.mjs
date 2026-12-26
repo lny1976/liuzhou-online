@@ -18,6 +18,16 @@ const cost = 5;
 const interval = 60000 / population;
 const p95 = (a) =>
   a.length ? Math.round(a.slice().sort((a, b) => a - b)[Math.ceil(a.length * 0.95) - 1] * 10) / 10 : null;
+// 读取子进程常驻内存。Windows 的 Git Bash 只有 MSYS 的 ps（不支持 -o rss=），
+// 因此改用 tasklist 解析 "Mem Usage" 列；POSIX 仍用 ps。
+function readRssKiB(pid) {
+  if (process.platform === 'win32') {
+    const out = execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8' });
+    const m = /"([\d,\s]+)\s*K"\s*$/m.exec(out);
+    return m ? Number(m[1].replace(/[,\s]/g, '')) : 0;
+  }
+  return Number(execFileSync('ps', ['-o', 'rss=', '-p', String(pid)], { encoding: 'utf8' }).trim());
+}
 const waitUntil = async (until) => {
   const ms = until - performance.now();
   if (ms > 0) await delay(ms);
@@ -207,7 +217,7 @@ await withLocalServer(
         }
         await waitUntil(start + end);
         const h = await health();
-        const rssKiB = Number(execFileSync('ps', ['-o', 'rss=', '-p', String(pid)], { encoding: 'utf8' }).trim());
+        const rssKiB = readRssKiB(pid);
         const row = {
           seconds: end / 1000,
           online: h.onlineCount,
