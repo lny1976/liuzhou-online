@@ -21,7 +21,7 @@
 
 ### 1️⃣ 新增地标：东方明珠塔（河东东翼）· 360m
 
-<img src="docs/screenshots/oriental-pearl-tower-day.jpg" alt="东方明珠塔 河东东翼 360m 滨江观景地标实机画面" width="92%" />
+<img src="docs/screenshots/oriental-pearl-tower-day_aigc_label.png" alt="东方明珠塔 河东东翼 360m 滨江观景地标实机画面" width="92%" />
 
 一座完全由 **纯代码程序化生成**的滨江电视塔，位于河东片区开阔绿地 `(2000, 0)`，总高 **360m**（地王主塔 303m 的 1.19 倍），是全城新的一处天际线焦点。
 
@@ -51,7 +51,7 @@
 
 > 📍 **怎么去看**：打开游戏按 `M` 打开全城探索地图 → 搜索「东方明珠塔」→ 点传送，即会把你送到塔正前方的仰视观景点。
 
-<img src="docs/screenshots/oriental-pearl-tower-map.jpg" alt="全城探索地图中的东方明珠塔条目与标记点" width="92%" />
+<img src="docs/screenshots/oriental-pearl-tower-map_aigc_label.png" alt="全城探索地图中的东方明珠塔条目与标记点" width="92%" />
 
 ### 2️⃣ 地图南扩：`maxZ` 2000 → 4800（7.4km × 6.0km → **7.4km × 8.8km**）
 
