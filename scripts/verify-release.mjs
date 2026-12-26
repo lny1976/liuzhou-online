@@ -66,6 +66,9 @@ async function step(label, command, params) {
   const child = spawn(command, params, {
     cwd: candidate,
     env: { ...env, TZ: 'Asia/Shanghai', DATA_DIR: data, VERIFY_ARTIFACTS: detail },
+    // Windows 上 Node 18.20.2+/20.12.2+/22 起禁止直接 spawn .cmd 批处理（npm.cmd），
+    // 必须显式走 shell，否则抛 spawn EINVAL。
+    shell: process.platform === 'win32',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const capture = (b) => {
