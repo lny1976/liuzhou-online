@@ -20,7 +20,7 @@ import os from 'node:os';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -29,7 +29,8 @@ const PROJECT_DIR = path.resolve(__dirname, '..');
 const require = createRequire(path.join(PROJECT_DIR, 'package.json'));
 const WebSocket = require('ws');
 const { chromium } = require('playwright-core');
-const { createMultiplayerServer } = await import(path.join(PROJECT_DIR, 'server/MultiplayerServer.mjs'));
+// Windows 下绝对路径不是合法 ESM 说明符，必须转成 file:// URL。
+const { createMultiplayerServer } = await import(pathToFileURL(path.join(PROJECT_DIR, 'server/MultiplayerServer.mjs')).href);
 
 const STATIC_ONLY = process.argv.includes('--static-only');
 const SCREENSHOT_DIR = process.env.PARITY_SCREENSHOT_DIR || '';
