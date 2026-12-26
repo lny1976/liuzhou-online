@@ -38,9 +38,15 @@ function projections() {
       assert.ok(Math.abs((x - view.cx) * view.scale) < width / 2);
       assert.ok(Math.abs((z - view.cz) * view.scale) < height / 2);
     }
-    const zoom = zoomAtlasAt(view, width, height, width * 0.63, height * 0.4, view.scale * 5);
-    assert.ok(Math.abs(zoom.cx + width * 0.13 / zoom.scale - (view.cx + width * 0.13 / view.scale)) < 0.001);
-    assert.ok(Math.abs(zoom.cz - height * 0.1 / zoom.scale - (view.cz - height * 0.1 / view.scale)) < 0.001);
+    // 缩放保留指下坐标仅在允许平移范围内成立；超宽视口靠近边缘时 boundAtlasView 会钳制中心，避免地图被拖出屏幕。
+    const zoomScale = view.scale * 5;
+    const xRange = Math.max(0, (b.maxX - b.minX) / 2 - width * 0.35 / zoomScale);
+    const zRange = Math.max(0, (b.maxZ - b.minZ) / 2 - height * 0.32 / zoomScale);
+    const offX = Math.min(width * 0.13, xRange * view.scale * 0.8);
+    const offZ = Math.min(height * 0.1, zRange * view.scale * 0.8);
+    const zoom = zoomAtlasAt(view, width, height, width / 2 + offX, height / 2 - offZ, zoomScale);
+    assert.ok(Math.abs(zoom.cx + offX / zoom.scale - (view.cx + offX / view.scale)) < 0.001);
+    assert.ok(Math.abs(zoom.cz - offZ / zoom.scale - (view.cz - offZ / view.scale)) < 0.001);
     assert.deepEqual(zoomAtlasAt(zoom, width, height, 0, 0, 0), view);
     for (const fov of [42, 62]) {
       const c = new THREE.PerspectiveCamera(fov, width / height, 1, 100000);

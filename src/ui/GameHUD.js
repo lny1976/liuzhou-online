@@ -2320,6 +2320,7 @@ export function createGameHUD({
         <button type="button" class="wmap-tab" data-wmap-cat="play">游玩</button>
         <button type="button" class="wmap-tab" data-wmap-cat="monorail">云轨</button>
         <button type="button" class="wmap-tab" data-wmap-cat="school">名校</button>
+        <button type="button" class="wmap-tab" data-wmap-cat="annotation">地名</button>
         <button type="button" class="wmap-tab" data-wmap-cat="bridge">桥梁</button>
         <button type="button" class="wmap-tab" data-wmap-cat="o2o" hidden>福利商户</button>
       </div>
@@ -2369,6 +2370,7 @@ export function createGameHUD({
   let placesRevision = 0;
   let minAtlasScale = 0.05;
   let wmapCategory = 'all';
+  let mapAnnotations = [];
   const view = { cx: 0, cz: 0, scale: 0.36 };
   let panAnim = null;
   let lastHitTargets = [];
@@ -3758,7 +3760,69 @@ export function createGameHUD({
       }
     }
     out.push(...bridgePlaces(DEFAULT_LIUJIANG_BRIDGES, mp));
+    // 7) 管理员后台维护的全城地名标注（小学/小区/地标等，纯名称标注，不覆盖既有导航与传送）
+    const ANN_BADGE = {
+      primary_school: '小学', middle_school: '中学', residential: '小区',
+      landmark: '地标', park: '公园', mall: '商圈', hospital: '医院', other: '地名',
+    };
+    for (let i = 0; i < mapAnnotations.length; i++) {
+      const a = mapAnnotations[i];
+      const badge = ANN_BADGE[a.annotationCategory] || '地名';
+      out.push({
+        key: `annotation:${a.id}`,
+        id: `annotation-${a.id}`,
+        name: a.name,
+        x: a.x,
+        y: 0,
+        z: a.z,
+        type: 'annotation',
+        category: 'annotation',
+        isMapAnnotation: true,
+        annotationCategory: a.annotationCategory,
+        canTeleport: false,
+        navPoint: null,
+        badgeText: badge,
+        badgeClass: 'annotation',
+        subLabel: [badge, a.district, a.note].filter(Boolean).join(' · ') || '柳州地名标注',
+        searchText: `地名 标注 小学 小区 ${a.name} ${a.district || ''} ${a.note || ''}`.toLowerCase(),
+        dist: Math.hypot(a.x - mp.x, a.z - mp.z),
+      });
+    }
     return out;
+  }
+
+  function setMapAnnotations(items) {
+    const raw = Array.isArray(items) ? items : [];
+    const next = [];
+    const seen = new Set();
+    for (let i = 0; i < raw.length; i++) {
+      const a = raw[i];
+      if (!a || a.visible === false || a.visible === 0) continue;
+      const x = Number(a.x), z = Number(a.z);
+      const name = String(a.name || '').trim();
+      const id = String(a.id || '').trim();
+      if (!name || !id || seen.has(id) || !Number.isFinite(x) || !Number.isFinite(z)) continue;
+      if (x < PLINTH_BOUNDS.minX || x > PLINTH_BOUNDS.maxX || z < PLINTH_BOUNDS.minZ || z > PLINTH_BOUNDS.maxZ) continue;
+      seen.add(id);
+      next.push({
+        id,
+        name,
+        x,
+        z,
+        annotationCategory: String(a.category || 'other'),
+        district: String(a.district || ''),
+        note: String(a.note || '')
+          .replace(/实测住宅区\s*residential_\d+/gi, '柳州实测住宅区')
+          .replace(/实测功能区\s*school_\d+/gi, '柳州实测公办学校')
+          .replace(/\b(?:residential|school)_\d+\b/gi, '')
+          .trim(),
+      });
+    }
+    mapAnnotations = next;
+    if (mapOv && !mapOv.hidden) {
+      renderLandmarkList(wmapSearchEl?.value || '');
+      drawBigMap();
+    }
   }
 
   function setSpeedTrapPois(sites) {
@@ -8810,6 +8874,7 @@ export function createGameHUD({
     setFriendsUnreadCount,
     setO2OEnabled,
     setO2OMerchantPois,
+    setMapAnnotations,
     setBoatDockPois,
     setPrimaryHome,
     setPropertyPois,

@@ -181,7 +181,7 @@ async function cityView(page, check, shot) {
   const walk = await page.evaluate((places) => {
     const m = window.__MAP_STUDIO__, col = m.collision;
     for (const a of m.hud.getMapAnchors()) {
-      if (a.canTeleport === false && a.category !== 'bridge') {
+      if (a.canTeleport === false && a.category !== 'bridge' && a.category !== 'annotation') {
         const { x, z } = a.navPoint || a;
         places.push({ x, z, name: a.name, via: a.walkVia });
       }
@@ -244,10 +244,58 @@ async function cityView(page, check, shot) {
   const error = await page.evaluate(poseError);
   check('全城取景随窗口由横变竖自动重算', error < 10, Math.round(error));
   await page.evaluate(() => window.__MAP_STUDIO__.setMode('clay'));
-  await page.waitForFunction(() => {
-    const { engine: e } = window.__MAP_STUDIO__;
-    return e.materials.mode === 'clay' && e.scene.fog.near > e.camera.position.distanceTo(e.controls.target);
-  });
+  try {
+    // 无头软件渲染下帧率极低，rAF 轮询会被饿死，改用定时轮询并放宽超时。
+    await page.waitForFunction(() => {
+      // 轮询回调里抛出的异常会被浏览器吞掉并直接超时，因此这里必须整体兜底。
+      try {
+        const m = window.__MAP_STUDIO__;
+        if (!m) { window.__clayWhy = 'no-studio'; return false; }
+        const e = m.engine;
+        if (!e) { window.__clayWhy = 'no-engine'; return false; }
+        if (!e.materials) { window.__clayWhy = 'no-materials'; return false; }
+        if (!e.scene || !e.scene.fog) { window.__clayWhy = 'no-fog'; return false; }
+        if (!e.camera || !e.camera.position) { window.__clayWhy = 'no-camera'; return false; }
+        if (!e.controls || !e.controls.target) { window.__clayWhy = 'no-controls-target'; return false; }
+        const dist = e.camera.position.distanceTo(e.controls.target);
+        window.__clayWhy = JSON.stringify({ mode: e.materials.mode, near: Math.round(e.scene.fog.near), dist: Math.round(dist) });
+        return e.materials.mode === 'clay' && e.scene.fog.near > dist;
+      } catch (err) {
+        window.__clayWhy = 'throw: ' + (err && err.message);
+        return false;
+      }
+    }, null, { polling: 500, timeout: 60000 });
+  } catch (err) {
+    // 白模雾距断言失败时保留现场，便于区分渲染循环停摆与取景计算问题。
+    const diag = await page.evaluate(async () => {
+      const e = window.__MAP_STUDIO__?.engine;
+      // 统计 2 秒内的 rAF 次数，判断是取景计算问题还是帧率过低导致轮询被饿死。
+      let frames = 0;
+      const t0 = performance.now();
+      await new Promise((resolve) => {
+        const tick = () => {
+          frames++;
+          if (performance.now() - t0 > 2000) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      return {
+        why: window.__clayWhy || '',
+        framesIn2s: frames,
+        mapOpen: Boolean(document.querySelector('.wmap') && !document.querySelector('.wmap').hidden),
+        mode: e?.materials?.mode,
+        fogNear: Math.round(e?.scene?.fog?.near || 0),
+        camPos: e?.camera?.position?.toArray().map((v) => Math.round(v)),
+        target: e?.controls?.target?.toArray().map((v) => Math.round(v)),
+        running: Boolean(e?.isRunning),
+        paused: Boolean(e?._paused),
+        contextLost: Boolean(e?._contextLost),
+      };
+    });
+    console.error('[clay-fog diag]', JSON.stringify(diag));
+    throw err;
+  }
   await shot('portrait-clay');
   const clay = await page.evaluate(() => {
     const e = window.__MAP_STUDIO__.engine;
@@ -341,7 +389,8 @@ async function exercise(fixture, browser, mobile, check) {
   });
   try {
     await page.goto(url + '/?autostart=1&quality=' + (mobile ? 'mobile' : 'high'), { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.__MAP_STUDIO__?.ready, null, { timeout: 120000 });
+    // 无头软件渲染下全城首帧需要几十秒，桌面轮次的巨型 WebGL 上下文也会拖慢下一轮启动。
+    await page.waitForFunction(() => window.__MAP_STUDIO__?.ready, null, { timeout: 240000 });
     // 风情港整点水柱会将静止玩家带离地面。只固定测试环境，原玩法另用碰撞回归覆盖。
     await page.evaluate(useGroundScene);
     await page.waitForFunction(() => window.__MAP_STUDIO__.player.grounded);
@@ -370,7 +419,7 @@ async function exercise(fixture, browser, mobile, check) {
         all, unique: new Set(items.map((i) => i.key)).size,
         play:items.filter(i => i.category === 'play').map(i=>i.id),
         docks:items.filter(i=>i.isBoatDock).length, traps:items.filter(i=>i.isSpeedTrap).length,
-        inside: items.every((a) => a.x >= -3200 && a.x <= 4200 && a.z >= -4000 && a.z <= 4800),
+        inside: items.every((a) => a.x >= -4800 && a.x <= 4800 && a.z >= -4800 && a.z <= 4800),
       };
     });
     const keys = new Set(state.markers.flatMap((p) => p.keys));
@@ -559,8 +608,14 @@ async function exercise(fixture, browser, mobile, check) {
 export async function checkAtlasBrowser(fixture, check) {
   assert.ok(executablePath, '需要本地 Chrome 或 CHROME_PATH');
   if (artifacts) await mkdir(artifacts, { recursive: true });
-  const browser = await chromium.launch({ executablePath, headless: true, args: ['--ignore-gpu-blocklist'] });
-  try {
-    for (const mobile of [false, true]) await exercise(fixture, browser, mobile, check);
-  } finally { await browser.close(); }
+  // 桌面与触屏各自使用独立浏览器实例。软件渲染下的全城 WebGL 上下文会常驻，
+  // 复用同一个实例会让第二轮启动耗时成倍增长并偶发超时。
+  for (const mobile of [false, true]) {
+    const browser = await chromium.launch({ executablePath, headless: true, args: ['--ignore-gpu-blocklist'] });
+    try {
+      await exercise(fixture, browser, mobile, check);
+    } finally {
+      await browser.close();
+    }
+  }
 }

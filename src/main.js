@@ -4710,10 +4710,32 @@ async function bootstrap() {
     onToggleOtherworld: handleToggleOtherworld,
     getOtherworldState: () => otherworld.getState(),
   });
+  // 管理员后台维护的地名标注：随玩家端启动加载，并在每次打开大地图时增量同步最新修订。
+  let mapAnnotationsRevision = null;
+  let mapAnnotationsLoading = false;
+  async function loadMapAnnotations({ force = false } = {}) {
+    if (mapAnnotationsLoading) return;
+    mapAnnotationsLoading = true;
+    try {
+      const res = await fetch('/api/map/annotations', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.ok || !Array.isArray(data.items)) return;
+      if (!force && mapAnnotationsRevision === data.version) return;
+      mapAnnotationsRevision = data.version;
+      hud?.setMapAnnotations?.(data.items);
+    } catch {
+      // 静态/离线试玩时无标注服务，保留既有地图体验。
+    } finally {
+      mapAnnotationsLoading = false;
+    }
+  }
+  void loadMapAnnotations();
   if (hud && typeof hud.openWorldMap === 'function') {
     const rawOpenWorldMap = hud.openWorldMap.bind(hud);
     hud.openWorldMap = (on = true) => {
       if (on && isFirstPlayTutorialBlocking()) return false;
+      if (on) void loadMapAnnotations();
       return rawOpenWorldMap(on);
     };
   }

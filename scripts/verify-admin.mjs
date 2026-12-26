@@ -4,7 +4,7 @@
  *
  * 覆盖范围：
  *   1. 全 7 大后台模块 HTTP + WebSocket 端到端断言（含服务器重启持久化验证）
- *      - RBAC 5 级角色 / 首次改密 / 高危二次确认 400 confirm_required / 全量审计日志前后对比
+ *      - RBAC 6 级角色 / 首次改密 / 高危二次确认 400 confirm_required / 全量审计日志前后对比
  *      - 停服维护倒计时自动踢人 (4005) / 白名单放行 / 503 登录门禁 / 公告 CRUD + WS 跑马灯 / 系统邮件领取防重 / 版本推送 / 15 项玩法熔断开关 (chat/rush/sg)
  *      - 玩家 GM 检索（不扫描 progress_json）/ 结构化改档 + 自动快照 + 409 stale_revision + gm_save_sync + 回档 / 踢人·禁言·封禁·强改名 / 注册策略与邀请码批量管理
  *      - 实时聊天监控与总锁 / 动态敏感词 block & mask (***) 热重载 / 举报工单联动处罚 + 反馈邮件
@@ -354,7 +354,7 @@ async function main() {
     // =========================================================================
     // 1. RBAC, Bootstrap xiexiong, Password Change, 5 Roles, 403, High-Risk, Audit
     // =========================================================================
-    section('1. RBAC (5 Roles), Password Change, High-Risk Confirm & Audit Logs');
+    section('1. RBAC (6 Roles), Password Change, High-Risk Confirm & Audit Logs');
     const superLogin0 = await apiReq(baseUrl, '/api/admin/auth/login', {
       method: 'POST',
       body: { username: 'xiexiong', password: 'LiuzhouAdmin2026!' },
@@ -373,8 +373,8 @@ async function main() {
       chpwRes.status === 200 && chpwRes.data.ok && chpwRes.data.admin.mustChangePassword === false);
 
     const meStillValid = await apiReq(baseUrl, '/api/admin/auth/me', { token: superToken });
-    check('change-password preserves current session token & lists 5 roles',
-      meStillValid.status === 200 && Array.isArray(meStillValid.data.roles) && meStillValid.data.roles.length === 5);
+    check('change-password preserves current session token & lists 6 roles',
+      meStillValid.status === 200 && Array.isArray(meStillValid.data.roles) && meStillValid.data.roles.length === 6);
 
     const oldPwFail = await apiReq(baseUrl, '/api/admin/auth/login', {
       method: 'POST',
@@ -388,6 +388,7 @@ async function main() {
       { username: 'role_gm', role: 'gm_support', password: 'RolePass#2026' },
       { username: 'role_mod', role: 'moderator', password: 'RolePass#2026' },
       { username: 'role_o2o', role: 'o2o_ops', password: 'RolePass#2026' },
+      { username: 'role_map', role: 'map_editor', password: 'RolePass#2026' },
     ];
     const roleTokens = {};
     const roleIds = {};
@@ -1459,9 +1460,85 @@ async function main() {
       reconciled.couponRedemptions === 1 && !reconciliation.data.summary.byMerchant.some((r) => r.targetId === couponId));
 
     // =========================================================================
-    // 8. Live Headless Playwright E2E (1440x900): Admin SPA (All 8 Modules + Sub-tabs)
+    // 7b. Map Place-Name Annotations CRUD, RBAC, Bounds & Public Sync
     // =========================================================================
-    section('8. Playwright E2E: /admin SPA (1440x900, All 8 Modules & Sub-tabs)');
+    section('7b. Map Place-Name Annotations (CRUD / RBAC / Bounds / Public Sync)');
+    const mapAnnList = await apiReq(baseUrl, '/api/admin/map/annotations?limit=2000', { token: superToken });
+    check('Seeded place-name annotations loaded with ±4800 bounds',
+      mapAnnList.status === 200 && mapAnnList.data.items.length >= 200 &&
+      mapAnnList.data.bounds.minX === -4800 && mapAnnList.data.bounds.maxX === 4800 &&
+      mapAnnList.data.bounds.minZ === -4800 && mapAnnList.data.bounds.maxZ === 4800,
+      { total: mapAnnList.data.total, bounds: mapAnnList.data.bounds });
+
+    const mapAnnCreate = await apiReq(baseUrl, '/api/admin/map/annotations', {
+      method: 'POST', token: superToken,
+      body: { name: '验收测试小学', category: 'primary_school', x: -4700, z: -4700, district: '柳北区', note: '边界落点验收', priority: 610 },
+    });
+    const mapAnnId = mapAnnCreate.data.annotation?.id;
+    check('Create annotation inside expanded ±4800 boundary', mapAnnCreate.status === 200 && Boolean(mapAnnId));
+
+    const mapAnnOob = await apiReq(baseUrl, '/api/admin/map/annotations', {
+      method: 'POST', token: superToken,
+      body: { name: '越界测试点', category: 'residential', x: 9999, z: 0 },
+    });
+    check('Out-of-bounds annotation rejected with 400', mapAnnOob.status === 400);
+
+    const mapAnnUpdate = await apiReq(baseUrl, `/api/admin/map/annotations/${mapAnnId}`, {
+      method: 'PATCH', token: superToken, body: { name: '验收测试小学（已改名）', x: 4700, z: 4700 },
+    });
+    check('Update annotation name and coordinates', mapAnnUpdate.status === 200 &&
+      mapAnnUpdate.data.annotation?.name === '验收测试小学（已改名）' && mapAnnUpdate.data.annotation?.x === 4700);
+
+    const mapAnnPublic = await apiReq(baseUrl, '/api/map/annotations');
+    check('Public /api/map/annotations immediately reflects admin edits',
+      mapAnnPublic.status === 200 && mapAnnPublic.data.items.some((a) => a.id === mapAnnId && a.name === '验收测试小学（已改名）'));
+
+    const mapAnnAudit = await apiReq(baseUrl, '/api/admin/audit-logs?module=map_annotations&limit=10', { token: superToken });
+    check('Annotation create/update recorded in audit logs',
+      mapAnnAudit.status === 200 && ['annotation_create', 'annotation_update'].every((act) =>
+        mapAnnAudit.data.items.some((log) => log.action === act)));
+
+    const mapAnnDelete = await apiReq(baseUrl, `/api/admin/map/annotations/${mapAnnId}`, {
+      method: 'DELETE', token: superToken,
+    });
+    check('Delete annotation removes it from public feed', mapAnnDelete.status === 200 &&
+      !(await apiReq(baseUrl, '/api/map/annotations')).data.items.some((a) => a.id === mapAnnId));
+
+    // 地图标注 RBAC：只读角色可看不可写，map_editor 可读可写
+    const modAnnRead = await apiReq(baseUrl, '/api/admin/map/annotations?limit=5', { token: roleTokens.moderator });
+    const modAnnWrite = await apiReq(baseUrl, '/api/admin/map/annotations', {
+      method: 'POST', token: roleTokens.moderator,
+      body: { name: '审核员越权标注', category: 'residential', x: 0, z: 0 },
+    });
+    check('RBAC: moderator can read but cannot write map annotations',
+      modAnnRead.status === 200 && modAnnWrite.status === 403,
+      { read: modAnnRead.status, write: modAnnWrite.status });
+
+    const mapEditorRead = await apiReq(baseUrl, '/api/admin/map/annotations?limit=5', { token: roleTokens.map_editor });
+    const mapEditorWrite = await apiReq(baseUrl, '/api/admin/map/annotations', {
+      method: 'POST', token: roleTokens.map_editor,
+      body: { name: '标注员测试点', category: 'primary_school', x: 1200, z: 800, district: '城中区' },
+    });
+    const mapEditorId = mapEditorWrite.data.annotation?.id;
+    check('RBAC: map_editor can read and write map annotations',
+      mapEditorRead.status === 200 && mapEditorWrite.status === 200 && Boolean(mapEditorId),
+      { read: mapEditorRead.status, write: mapEditorWrite.status });
+    if (mapEditorId) {
+      const mapEditorDel = await apiReq(baseUrl, `/api/admin/map/annotations/${mapEditorId}`, {
+        method: 'DELETE', token: roleTokens.map_editor,
+      });
+      check('RBAC: map_editor can delete its own annotation', mapEditorDel.status === 200);
+    }
+    // map_editor 没有 audit_read 权限（审计日志含其他管理员的操作），这里用超级管理员核对操作者。
+    const mapEditorAudit = await apiReq(baseUrl, '/api/admin/audit-logs?module=map_annotations&limit=10', { token: superToken });
+    check('map_editor write actions are recorded in audit logs',
+      mapEditorAudit.status === 200 && mapEditorAudit.data.items.some((log) =>
+        log.action === 'annotation_create' && log.adminUsername === 'role_map'));
+
+    // =========================================================================
+    // 8. Live Headless Playwright E2E (1440x900): Admin SPA (All 10 Modules + Sub-tabs)
+    // =========================================================================
+    section('8. Playwright E2E: /admin SPA (1440x900, All 10 Modules & Sub-tabs)');
     if (SCREENSHOTS_DIR) {
       await fsp.mkdir(SCREENSHOTS_DIR, { recursive: true });
     }
@@ -1500,9 +1577,9 @@ async function main() {
     await adminPage.waitForSelector('[data-sidebar-nav]', { timeout: 15000 });
 
     const navIds = await adminPage.$$eval('[data-sidebar-nav] [data-nav]', (els) => els.map((e) => e.dataset.nav));
-    check('Admin sidebar renders exact 9 modules (NO moments/forum)',
-      navIds.length === 9 &&
-      ['dashboard', 'heatmap', 'ops', 'players', 'moderation', 'world', 'fireworks', 'o2o', 'security'].every((id) => navIds.includes(id)) &&
+    check('Admin sidebar renders exact 10 modules (NO moments/forum)',
+      navIds.length === 10 &&
+      ['dashboard', 'heatmap', 'ops', 'players', 'moderation', 'world', 'fireworks', 'map-annotations', 'o2o', 'security'].every((id) => navIds.includes(id)) &&
       !navIds.includes('moments') &&
       !navIds.includes('forum'),
       navIds.join(','));
@@ -1532,6 +1609,15 @@ async function main() {
         const p2 = path.join(SCREENSHOTS_DIR, 'admin-heatmap.png');
         await adminPage.screenshot({ path: p2 });
         console.log(`  [SHOT] ${p2}`);
+      }
+
+      if (navId === 'map-annotations') {
+        await adminPage.waitForSelector('[data-ann-canvas]', { timeout: 15000 });
+        await adminPage.waitForFunction(() => /^\d+ 处标注$/.test(document.querySelector('[data-ann-count]')?.textContent || ''), undefined, { timeout: 15000 });
+        const annCountText = await adminPage.locator('[data-ann-count]').textContent();
+        check('Map annotation studio renders live seeded annotations on ±4800 Scheme A base map',
+          Number(annCountText.replace(/\D/g, '')) >= 200, annCountText);
+        if (SCREENSHOTS_DIR) await adminPage.screenshot({ path: path.join(SCREENSHOTS_DIR, 'admin-map-annotations.png') });
       }
 
       const subTabs = await adminPage.$$eval('[data-view-host] [data-tab]', (els) => els.map((e) => e.dataset.tab));

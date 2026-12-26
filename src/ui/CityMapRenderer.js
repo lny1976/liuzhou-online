@@ -171,6 +171,16 @@ const RIVER_GEO_LABELS = Object.freeze([
 
 // 喀斯特山体 / 景区地标识别（给予自然绿点缀）
 const SCENIC_HILL_RE = /马鞍山|鱼峰山|蟠龙山|瀑布|公园|山$/;
+const ANNOTATION_PIN_STYLE = Object.freeze({
+  primary_school: { color: '#f59e0b', tag: '小学' },
+  middle_school: { color: '#ea580c', tag: '中学' },
+  residential: { color: '#2563eb', tag: '小区' },
+  landmark: { color: '#00b894', tag: '地标' },
+  park: { color: '#16a34a', tag: '公园' },
+  mall: { color: '#8b5cf6', tag: '商圈' },
+  hospital: { color: '#ef4444', tag: '医院' },
+  other: { color: '#64748b', tag: '地名' },
+});
 
 const VEHICLE_SHORT_MAP = Object.freeze({
   ninebot: '九号',
@@ -2322,7 +2332,9 @@ export function drawCityFullMap(ctx, opts = {}) {
     const isBridge = a.type === 'bridge';
     const isPlay = a.category === 'play' || a.isO2OMerchant;
     const scenic = a.type === 'scenic' || SCENIC_HILL_RE.test(a.name);
-    const color = home ? '#ff4d5a' : isPlay || station || a.isOwnedProperty ? '#00b894'
+    const annStyle = a.isMapAnnotation ? (ANNOTATION_PIN_STYLE[a.annotationCategory] || ANNOTATION_PIN_STYLE.other) : null;
+    const color = annStyle ? annStyle.color
+      : home ? '#ff4d5a' : isPlay || station || a.isOwnedProperty ? '#00b894'
       : isBridge ? '#246790' : school ? (a.isFlagshipSchool ? '#ccf73a' : '#f59e0b')
       : scenic ? '#16a34a' : a.isPropertyPortal ? '#d97706' : '#2563eb';
     const zoomedOut = cssScale < 0.19 && !opts.searching;
@@ -2357,7 +2369,8 @@ export function drawCityFullMap(ctx, opts = {}) {
     registerPinBox(sx, sy, pinR);
     // 全城视野突出片区和主要地标，放大后再补足沿街地点。
     if (zoomedOut && category === 'all' && !strong && !cluster && pin.priority < 730) continue;
-    const tag = cluster ? '' : station ? '轨' : school ? (a.isFlagshipSchool ? '1:1' : a.isUniv ? '高校' : '学')
+    const tag = cluster ? '' : annStyle ? annStyle.tag
+      : station ? '轨' : school ? (a.isFlagshipSchool ? '1:1' : a.isUniv ? '高校' : '学')
       : home || a.isPropertyPortal || isPlay ? a.badgeText : '';
     labelCandidates.push({
       key, kind: 'pill', sx, sy, pinR, text: truncateLabel(label, zoomedOut ? 8 : 14),

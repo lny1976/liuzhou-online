@@ -12,6 +12,7 @@ import {
 } from './SqliteStore.mjs';
 import { sanitizeLiveCue } from './FireworkShowPresets.mjs';
 import { getClientIp, hashPassword, isLoopbackRateExempt } from './AuthService.mjs';
+import { PLINTH_BOUNDS } from '../src/map/MapBounds.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -54,6 +55,8 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'errors',
     'audit_read',
     'system_backup',
+    'map_annotations',
+    'map_annotations_edit',
   ]),
   gm_support: Object.freeze([
     'dashboard',
@@ -63,6 +66,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'reports',
     'moderation_read',
     'audit_read',
+    'map_annotations',
   ]),
   moderator: Object.freeze([
     'dashboard',
@@ -71,6 +75,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'chat',
     'reports',
     'players_mod',
+    'map_annotations',
   ]),
   o2o_ops: Object.freeze([
     'dashboard',
@@ -79,6 +84,12 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'coupons',
     'analytics',
     'media_upload',
+    'map_annotations',
+  ]),
+  map_editor: Object.freeze([
+    'dashboard',
+    'map_annotations',
+    'map_annotations_edit',
   ]),
 });
 
@@ -3590,6 +3601,115 @@ export function createAdminService({
             leaderboardExcluded: result.leaderboardExcluded,
             saveRevision: result.saveRevision,
           },
+        });
+        return sendJson(res, 200, result);
+      }
+
+      // =====================================================================
+      // 8. 地图地名标注管理（新增 / 编辑 / 删除 + 权限与审计）
+      // =====================================================================
+      if (pathname === '/api/admin/map/annotations' && method === 'GET') {
+        const authCtx = requireAdmin(req, res, 'map_annotations');
+        if (!authCtx) return;
+        const result = store.listMapAnnotations({
+          search: params.get('search') || '',
+          category: params.get('category') || '',
+          visible: parseOptionalBoolParam(params.get('visible')),
+          limit: Number(params.get('limit') || 500),
+          offset: Number(params.get('offset') || 0),
+        });
+        return sendJson(res, 200, {
+          ok: true,
+          ...result,
+          bounds: PLINTH_BOUNDS,
+          permissions: getPermissionsForRole(authCtx.admin.role),
+        });
+      }
+
+      if (pathname === '/api/admin/map/annotations' && method === 'POST') {
+        const authCtx = requireAdmin(req, res, 'map_annotations_edit');
+        if (!authCtx) return;
+        const body = await readJsonBody(req, 32 * 1024);
+        const x = Number(body.x);
+        const z = Number(body.z);
+        if (
+          !Number.isFinite(x) || !Number.isFinite(z) ||
+          x < PLINTH_BOUNDS.minX || x > PLINTH_BOUNDS.maxX ||
+          z < PLINTH_BOUNDS.minZ || z > PLINTH_BOUNDS.maxZ
+        ) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: `坐标须落在当前地图范围内 X[${PLINTH_BOUNDS.minX},${PLINTH_BOUNDS.maxX}] Z[${PLINTH_BOUNDS.minZ},${PLINTH_BOUNDS.maxZ}]`,
+          });
+        }
+        const result = store.createMapAnnotation(body, { createdBy: authCtx.admin.username });
+        if (!result.ok) {
+          return sendJson(res, result.status || 400, { ok: false, error: result.error || '新增地名标注失败' });
+        }
+        audit(authCtx.admin, req, {
+          module: 'map_annotations',
+          action: 'annotation_create',
+          targetType: 'map_annotation',
+          targetId: result.annotation.id,
+          summary: `新增地图地名标注「${result.annotation.name}」(${result.annotation.category}, ${result.annotation.x}, ${result.annotation.z})`,
+          after: result.annotation,
+        });
+        return sendJson(res, 200, result);
+      }
+
+      const mapAnnMatch = /^\/api\/admin\/map\/annotations\/([^/]+)$/.exec(pathname);
+      if (mapAnnMatch && (method === 'PUT' || method === 'PATCH')) {
+        const authCtx = requireAdmin(req, res, 'map_annotations_edit');
+        if (!authCtx) return;
+        const id = decodeURIComponent(mapAnnMatch[1]);
+        const body = await readJsonBody(req, 32 * 1024);
+        const before = store.getMapAnnotation(id);
+        if (!before) return sendJson(res, 404, { ok: false, error: '地名标注不存在' });
+        if (body.x !== undefined || body.z !== undefined) {
+          const x = Number(body.x !== undefined ? body.x : before.x);
+          const z = Number(body.z !== undefined ? body.z : before.z);
+          if (
+            !Number.isFinite(x) || !Number.isFinite(z) ||
+            x < PLINTH_BOUNDS.minX || x > PLINTH_BOUNDS.maxX ||
+            z < PLINTH_BOUNDS.minZ || z > PLINTH_BOUNDS.maxZ
+          ) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: `坐标须落在当前地图范围内 X[${PLINTH_BOUNDS.minX},${PLINTH_BOUNDS.maxX}] Z[${PLINTH_BOUNDS.minZ},${PLINTH_BOUNDS.maxZ}]`,
+            });
+          }
+        }
+        const result = store.updateMapAnnotation(id, body, { updatedBy: authCtx.admin.username });
+        if (!result.ok) {
+          return sendJson(res, result.status || 400, { ok: false, error: result.error || '编辑地名标注失败' });
+        }
+        audit(authCtx.admin, req, {
+          module: 'map_annotations',
+          action: 'annotation_update',
+          targetType: 'map_annotation',
+          targetId: id,
+          summary: `编辑地图地名标注「${result.annotation.name}」`,
+          before,
+          after: result.annotation,
+        });
+        return sendJson(res, 200, result);
+      }
+
+      if (mapAnnMatch && method === 'DELETE') {
+        const authCtx = requireAdmin(req, res, 'map_annotations_edit');
+        if (!authCtx) return;
+        const id = decodeURIComponent(mapAnnMatch[1]);
+        const result = store.deleteMapAnnotation(id);
+        if (!result.ok) {
+          return sendJson(res, result.status || 404, { ok: false, error: result.error || '地名标注不存在' });
+        }
+        audit(authCtx.admin, req, {
+          module: 'map_annotations',
+          action: 'annotation_delete',
+          targetType: 'map_annotation',
+          targetId: id,
+          summary: `删除地图地名标注「${result.annotation.name}」`,
+          before: result.annotation,
         });
         return sendJson(res, 200, result);
       }

@@ -212,6 +212,12 @@ export function drawEntranceLink(ctx, project, waypoint, route, dpr = 1) {
 const destinations = /^(柳州风情港|马鞍山|鱼峰山|蟠龙山|五星街·五角星雕塑|窑埠古镇|白沙白帆广场|柳侯公园|萝卜洲)$/;
 const cityLandmark = /^(东门城楼|人民广场|柳州文庙|柳州万象城|柳州体育中心|柳州火车站|地王国际|柳州博物馆|柳州市政府|青云民生市场|萝卜洲)/;
 function priority(item) {
+  // 管理员维护的地名标注：低于既有核心地标、名校与游玩点，放大或切到「地名」页时补齐显示。
+  if (item.isMapAnnotation) {
+    if (item.annotationCategory === 'primary_school' || item.annotationCategory === 'middle_school') return 452;
+    if (item.annotationCategory === 'landmark' || item.annotationCategory === 'mall' || item.annotationCategory === 'hospital') return 442;
+    return 398;
+  }
   if (item.category === 'landmark' && destinations.test(item.name)) return 880;
   if (item.category === 'landmark' && cityLandmark.test(item.name)) return 855;
   if (item.isHome || item.isPrimaryHome) return 820;

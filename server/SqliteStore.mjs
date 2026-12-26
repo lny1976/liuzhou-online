@@ -94,7 +94,7 @@ function buildAuthorUsernamesSet() {
 export const AUTHOR_USERNAMES = buildAuthorUsernamesSet();
 export const DEFAULT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 天
 export const DEFAULT_ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 小时
-export const ADMIN_ROLES = Object.freeze(['super_admin', 'ops', 'gm_support', 'moderator', 'o2o_ops']);
+export const ADMIN_ROLES = Object.freeze(['super_admin', 'ops', 'gm_support', 'moderator', 'o2o_ops', 'map_editor']);
 export const ADMIN_ROLE_SET = new Set(ADMIN_ROLES);
 export const OPS_CONFIG_DEFAULTS = Object.freeze({
   maintenance: Object.freeze({
@@ -858,6 +858,26 @@ export function createSqliteStore({ dataDir = DEFAULT_DATA_DIR } = {}) {
     CREATE INDEX IF NOT EXISTS idx_admin_audit_created_at ON admin_audit_logs(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_admin_audit_module ON admin_audit_logs(module, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_admin_audit_username ON admin_audit_logs(admin_username, created_at DESC);
+
+    -- 1b. 地图地名标注（管理员新增/编辑/删除，游戏内 M 大地图实时同步）
+    CREATE TABLE IF NOT EXISTS map_annotations (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'residential',
+      x REAL NOT NULL,
+      z REAL NOT NULL,
+      district TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      priority INTEGER NOT NULL DEFAULT 580,
+      visible INTEGER NOT NULL DEFAULT 1,
+      source TEXT NOT NULL DEFAULT 'admin',
+      created_by TEXT NOT NULL DEFAULT 'system',
+      created_at INTEGER NOT NULL,
+      updated_by TEXT NOT NULL DEFAULT '',
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_map_annotations_category ON map_annotations(category, visible);
+    CREATE INDEX IF NOT EXISTS idx_map_annotations_name ON map_annotations(name);
 
     -- 2. Ops Config, Announcements & System Mail
     CREATE TABLE IF NOT EXISTS ops_config (
@@ -9587,6 +9607,221 @@ export function createSqliteStore({ dataDir = DEFAULT_DATA_DIR } = {}) {
     }
   }
 
+  // =========================================================================
+  // 地图地名标注（管理员 CRUD + 游戏内大地图实时同步）
+  // =========================================================================
+  const MAP_ANNOTATION_CATEGORIES = new Set([
+    'primary_school', 'middle_school', 'residential', 'landmark', 'park', 'mall', 'hospital', 'other',
+  ]);
+  const MAP_ANNOTATION_SEED_VERSION = 'map_annotations_seed_v2';
+  const MAP_ANNOTATION_SEED_PATH = path.resolve(__dirname, '../public/data/map-annotations.json');
+  const MAP_ANNOTATION_REV_META = 'map_annotations_rev';
+
+  // 单调递增的标注修订号。任何写入（新增/编辑/删除）都会 +1，
+  // 游戏端据此判断是否需要重新拉取 /api/map/annotations，避免漏同步非首行标注的改动。
+  function getMapAnnotationRevision() {
+    return String(Number(getMeta(MAP_ANNOTATION_REV_META) || 0));
+  }
+
+  function bumpMapAnnotationRevision() {
+    const next = String(Number(getMeta(MAP_ANNOTATION_REV_META) || 0) + 1);
+    setMeta(MAP_ANNOTATION_REV_META, next);
+    return next;
+  }
+
+  function normalizeMapAnnotationInput(raw, existing = null) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const name = src.name !== undefined
+      ? String(src.name || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, 60)
+      : String(existing?.name || '').trim();
+    const categoryRaw = src.category !== undefined ? String(src.category || '').trim() : String(existing?.category || 'residential');
+    const category = MAP_ANNOTATION_CATEGORIES.has(categoryRaw) ? categoryRaw : 'residential';
+    const xRaw = src.x !== undefined ? Number(src.x) : Number(existing?.x);
+    const zRaw = src.z !== undefined ? Number(src.z) : Number(existing?.z);
+    const x = Number.isFinite(xRaw) ? Math.round(xRaw * 10) / 10 : NaN;
+    const z = Number.isFinite(zRaw) ? Math.round(zRaw * 10) / 10 : NaN;
+    const district = src.district !== undefined
+      ? String(src.district || '').trim().slice(0, 40)
+      : String(existing?.district || '');
+    const note = src.note !== undefined
+      ? String(src.note || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, 200)
+      : String(existing?.note || '');
+    const priorityRaw = src.priority !== undefined ? Number(src.priority) : Number(existing?.priority ?? 580);
+    const priority = Number.isFinite(priorityRaw) ? Math.max(400, Math.min(760, Math.round(priorityRaw))) : 580;
+    const visible = src.visible !== undefined
+      ? (src.visible ? 1 : 0)
+      : Number(existing?.visible ?? 1) ? 1 : 0;
+    return { name, category, x, z, district, note, priority, visible };
+  }
+
+  function mapAnnotationRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      name: r.name,
+      category: r.category,
+      x: Number(r.x),
+      z: Number(r.z),
+      district: r.district || '',
+      note: r.note || '',
+      priority: Number(r.priority) || 580,
+      visible: Boolean(r.visible),
+      source: r.source || 'admin',
+      createdBy: r.created_by || '',
+      createdAt: Number(r.created_at) || 0,
+      updatedBy: r.updated_by || '',
+      updatedAt: Number(r.updated_at) || 0,
+    };
+  }
+
+  function ensureMapAnnotationsSeeded() {
+    assertOpen();
+    if (getMeta(MAP_ANNOTATION_SEED_VERSION) === MAP_ANNOTATION_SEED_VERSION) return 0;
+    let seedRaw = '';
+    try {
+      seedRaw = fs.readFileSync(MAP_ANNOTATION_SEED_PATH, 'utf8');
+    } catch {
+      setMeta(MAP_ANNOTATION_SEED_VERSION, MAP_ANNOTATION_SEED_VERSION);
+      return 0;
+    }
+    let seed;
+    try {
+      seed = JSON.parse(seedRaw);
+    } catch {
+      setMeta(MAP_ANNOTATION_SEED_VERSION, MAP_ANNOTATION_SEED_VERSION);
+      return 0;
+    }
+    if (!Array.isArray(seed.items)) {
+      setMeta(MAP_ANNOTATION_SEED_VERSION, MAP_ANNOTATION_SEED_VERSION);
+      return 0;
+    }
+    const now = Date.now();
+    const insert = db.prepare(`
+      INSERT OR IGNORE INTO map_annotations
+        (id, name, category, x, z, district, note, priority, visible, source, created_by, created_at, updated_by, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    let inserted = 0;
+    runInTransaction(() => {
+      for (const item of seed.items) {
+        if (!item || !item.name || !Number.isFinite(Number(item.x)) || !Number.isFinite(Number(item.z))) continue;
+        const norm = normalizeMapAnnotationInput(item);
+        const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 64) : `ann_seed_${crypto.randomBytes(6).toString('hex')}`;
+        const info = insert.run(
+          id, norm.name, norm.category, norm.x, norm.z, norm.district, norm.note,
+          norm.priority, norm.visible, 'seed', 'system', now, '', now
+        );
+        inserted += Number(info.changes) || 0;
+      }
+      setMeta(MAP_ANNOTATION_SEED_VERSION, MAP_ANNOTATION_SEED_VERSION);
+      bumpMapAnnotationRevision();
+    });
+    return inserted;
+  }
+
+  function listMapAnnotations({
+    search = '', category = '', visible = null, limit = 500, offset = 0,
+  } = {}) {
+    assertOpen();
+    ensureMapAnnotationsSeeded();
+    const safeLimit = Math.max(1, Math.min(2000, Math.floor(Number(limit) || 500)));
+    const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+    const where = [];
+    const params = [];
+    if (category && MAP_ANNOTATION_CATEGORIES.has(category)) {
+      where.push('category = ?');
+      params.push(category);
+    }
+    if (visible === true || visible === '1') where.push('visible = 1');
+    else if (visible === false || visible === '0') where.push('visible = 0');
+    const q = String(search || '').trim().slice(0, 60);
+    if (q) {
+      where.push('(name LIKE ? OR district LIKE ? OR note LIKE ?)');
+      const like = `%${q}%`;
+      params.push(like, like, like);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const total = Number(db.prepare(`SELECT COUNT(*) AS cnt FROM map_annotations ${whereSql}`).get(...params)?.cnt || 0);
+    const rows = db.prepare(`
+      SELECT * FROM map_annotations ${whereSql}
+      ORDER BY priority DESC, name ASC, id ASC
+      LIMIT ? OFFSET ?
+    `).all(...params, safeLimit, safeOffset);
+    return {
+      items: rows.map(mapAnnotationRow),
+      total,
+      limit: safeLimit,
+      offset: safeOffset,
+      revision: getMapAnnotationRevision(),
+    };
+  }
+
+  function getMapAnnotation(id) {
+    assertOpen();
+    const row = db.prepare('SELECT * FROM map_annotations WHERE id = ?').get(String(id || ''));
+    return mapAnnotationRow(row);
+  }
+
+  function createMapAnnotation(input = {}, { createdBy = 'admin' } = {}) {
+    assertOpen();
+    ensureMapAnnotationsSeeded();
+    const norm = normalizeMapAnnotationInput(input);
+    if (!norm.name) return { ok: false, status: 400, error: '地点名称不能为空' };
+    if (!Number.isFinite(norm.x) || !Number.isFinite(norm.z)) {
+      return { ok: false, status: 400, error: '坐标必须为有效数字' };
+    }
+    const now = Date.now();
+    const id = `ann_${now.toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+    const exists = db.prepare('SELECT 1 FROM map_annotations WHERE name = ? LIMIT 1').get(norm.name);
+    if (exists) return { ok: false, status: 409, error: `地名「${norm.name}」已存在，请直接编辑原标注` };
+    db.prepare(`
+      INSERT INTO map_annotations
+        (id, name, category, x, z, district, note, priority, visible, source, created_by, created_at, updated_by, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', ?, ?, ?, ?)
+    `).run(
+      id, norm.name, norm.category, norm.x, norm.z, norm.district, norm.note,
+      norm.priority, norm.visible, String(createdBy || 'admin').slice(0, 64), now, String(createdBy || 'admin').slice(0, 64), now
+    );
+    bumpMapAnnotationRevision();
+    return { ok: true, annotation: getMapAnnotation(id) };
+  }
+
+  function updateMapAnnotation(id, input = {}, { updatedBy = 'admin' } = {}) {
+    assertOpen();
+    const cleanId = String(id || '').trim();
+    const existing = getMapAnnotation(cleanId);
+    if (!existing) return { ok: false, status: 404, error: '地名标注不存在' };
+    const norm = normalizeMapAnnotationInput(input, existing);
+    if (!norm.name) return { ok: false, status: 400, error: '地点名称不能为空' };
+    if (!Number.isFinite(norm.x) || !Number.isFinite(norm.z)) {
+      return { ok: false, status: 400, error: '坐标必须为有效数字' };
+    }
+    const dup = db.prepare('SELECT id FROM map_annotations WHERE name = ? AND id != ? LIMIT 1').get(norm.name, cleanId);
+    if (dup) return { ok: false, status: 409, error: `地名「${norm.name}」已被其他标注占用` };
+    const now = Date.now();
+    db.prepare(`
+      UPDATE map_annotations
+      SET name = ?, category = ?, x = ?, z = ?, district = ?, note = ?, priority = ?, visible = ?,
+          source = 'admin', updated_by = ?, updated_at = ?
+      WHERE id = ?
+    `).run(
+      norm.name, norm.category, norm.x, norm.z, norm.district, norm.note,
+      norm.priority, norm.visible, String(updatedBy || 'admin').slice(0, 64), now, cleanId
+    );
+    bumpMapAnnotationRevision();
+    return { ok: true, annotation: getMapAnnotation(cleanId), before: existing };
+  }
+
+  function deleteMapAnnotation(id) {
+    assertOpen();
+    const cleanId = String(id || '').trim();
+    const existing = getMapAnnotation(cleanId);
+    if (!existing) return { ok: false, status: 404, error: '地名标注不存在' };
+    db.prepare('DELETE FROM map_annotations WHERE id = ?').run(cleanId);
+    bumpMapAnnotationRevision();
+    return { ok: true, deleted: true, annotation: existing };
+  }
+
   return {
     dbPath,
     journalMode,
@@ -9650,6 +9885,13 @@ export function createSqliteStore({ dataDir = DEFAULT_DATA_DIR } = {}) {
     writeAuditLog,
     listAuditLogs,
     // Module 2: Ops Config, Announcements & System Mail
+    ensureMapAnnotationsSeeded,
+    getMapAnnotationRevision,
+    listMapAnnotations,
+    getMapAnnotation,
+    createMapAnnotation,
+    updateMapAnnotation,
+    deleteMapAnnotation,
     getOpsConfig,
     setOpsConfig,
     getAllOpsConfig,

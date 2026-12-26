@@ -2,9 +2,9 @@
   "version": 1,
   "scheme": "scheme-a",
   "bounds": {
-    "minX": -3200,
-    "maxX": 4200,
-    "minZ": -4000,
+    "minX": -4800,
+    "maxX": 4800,
+    "minZ": -4800,
     "maxZ": 4800
   },
   "counts": {
@@ -16,18 +16,18 @@
   "variants": {
     "mobile": {
       "url": "/public/textures/ui/liuzhou-city-map-base-2048.webp",
-      "width": 1723,
+      "width": 2048,
       "height": 2048,
-      "S": 0.23272727272727273,
-      "bytes": 593126,
+      "S": 0.21333333333333335,
+      "bytes": 735394,
       "quality": 0.9
     },
     "desktop": {
       "url": "/public/textures/ui/liuzhou-city-map-base-4096.webp",
-      "width": 3445,
-      "height": 4096,
-      "S": 0.46545454545454545,
-      "bytes": 1257930,
+      "width": 4000,
+      "height": 4000,
+      "S": 0.4166666666666667,
+      "bytes": 1504832,
       "quality": 0.88
     }
   }

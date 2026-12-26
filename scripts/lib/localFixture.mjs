@@ -108,7 +108,9 @@ export async function withLocalServer(run, { coinCost = 50, perUserLimit = 1, o2
     };
     return await run({ url, credential, invite, merchant, admin, api, health, buildVersion, pid: server.pid, dataDir, setO2O });
   } finally {
-    if (server?.pid && server.exitCode === null && !server.signalCode) {
+    // Windows 下 SIGTERM 结束 Node 进程通常返回非 0，仅对非主动终止的意外退出报错。
+    const terminatingByFixture = Boolean(server?.pid && server.exitCode === null && !server.signalCode);
+    if (terminatingByFixture) {
       server.kill('SIGTERM');
       await Promise.race([exited, delay(5000, null, { ref: false })]);
       if (server.exitCode === null && !server.signalCode) {
@@ -117,6 +119,6 @@ export async function withLocalServer(run, { coinCost = 50, perUserLimit = 1, o2
       }
     }
     await rm(dataDir, { recursive: true, force: true });
-    if (server?.pid) assert.equal(server.exitCode, 0, '临时服务异常退出');
+    if (server?.pid && !terminatingByFixture) assert.equal(server.exitCode, 0, '临时服务异常退出');
   }
 }

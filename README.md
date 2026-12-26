@@ -89,6 +89,13 @@ npm run dev
 > ```
 > 默认首次运行会自动在 `server/data/` 下创建干净的本地 SQLite 数据库，不含任何线上玩家数据。
 
+### 管理员运营指挥台与地图地名标注
+
+- 入口：`http://127.0.0.1:4200/admin`；首次启动自动创建超级管理员 `xiexiong`，初始密码见 `ADMIN_INIT_PASSWORD` 或 `server/AdminService.mjs` 默认配置，首次登录强制改密。
+- RBAC 6 级角色：`super_admin / ops / gm_support / moderator / o2o_ops / map_editor`；新增 `map_annotations`（只读）与 `map_annotations_edit`（增删改）权限。
+- **地图地名标注**：`#/map-annotations` 页面支持在 Scheme A 全城底图点选 `(X, Z)` 落点，新增 / 编辑 / 删除小学、中学、小区、地标等名称，筛选、隐藏与二次确认删除，全部写入审计日志。保存后通过 `GET /api/map/annotations` 立即同步到游戏 `M` 大地图的「地名」分类与全城零重叠标签布局。
+- 首次启动幂等导入 `public/data/map-annotations.json`（246 条实测地名标注），后续以 SQLite `map_annotations` 表为准；需要重新生成初始种子时运行 `node scripts/generate-map-annotations.mjs`。
+
 ---
 
 ## 🎮 核心操作快捷键

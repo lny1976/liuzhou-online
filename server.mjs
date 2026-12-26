@@ -13,6 +13,7 @@ import { createBarLoungeManager } from './server/BarLoungeManager.mjs';
 import {
   getPropertyDef,
 } from './src/game/EconomyCatalog.js';
+import { PLINTH_BOUNDS } from './src/map/MapBounds.js';
 
 const gunzipAsync = promisify(zlib.gunzip);
 
@@ -1477,6 +1478,24 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/dev-diag' && (!isProdServing() || process.env.ENABLE_DEV_DIAG === '1')) {
       handleDevDiag(req, res);
+      return;
+    }
+
+    if (pathname === '/api/map/annotations' && (req.method === 'GET' || req.method === 'HEAD')) {
+      try {
+        const annotationStore = authService.getStore();
+        annotationStore.ensureMapAnnotationsSeeded?.();
+        const result = annotationStore.listMapAnnotations({ visible: true, limit: 2000, offset: 0 });
+        sendJson(res, 200, {
+          ok: true,
+          version: result.revision,
+          bounds: PLINTH_BOUNDS,
+          items: result.items,
+        });
+      } catch (err) {
+        console.error('[server] /api/map/annotations error:', err);
+        sendJson(res, 500, { ok: false, error: '读取地图地名标注失败' });
+      }
       return;
     }
 

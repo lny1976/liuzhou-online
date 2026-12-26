@@ -14,22 +14,27 @@ export const ROLE_META = Object.freeze({
   ops: {
     label: '运维官',
     badge: 'pill-lime',
-    perms: ['dashboard', 'ops', 'announcements', 'mails', 'world', 'treasures', 'economy', 'leaderboards', 'metrics', 'errors', 'audit_read', 'system_backup'],
+    perms: ['dashboard', 'ops', 'announcements', 'mails', 'world', 'treasures', 'economy', 'leaderboards', 'metrics', 'errors', 'audit_read', 'system_backup', 'map_annotations', 'map_annotations_edit'],
   },
   gm_support: {
     label: 'GM 客服',
     badge: 'pill-info',
-    perms: ['dashboard', 'players', 'mails', 'invites', 'reports', 'moderation_read', 'audit_read'],
+    perms: ['dashboard', 'players', 'mails', 'invites', 'reports', 'moderation_read', 'audit_read', 'map_annotations'],
   },
   moderator: {
     label: '审核官',
     badge: 'pill-warning',
-    perms: ['dashboard', 'moderation', 'chat', 'reports', 'players_mod'],
+    perms: ['dashboard', 'moderation', 'chat', 'reports', 'players_mod', 'map_annotations'],
   },
   o2o_ops: {
     label: 'O2O 运营',
     badge: 'pill-success',
-    perms: ['dashboard', 'o2o', 'ads', 'coupons', 'analytics', 'media_upload'],
+    perms: ['dashboard', 'o2o', 'ads', 'coupons', 'analytics', 'media_upload', 'map_annotations'],
+  },
+  map_editor: {
+    label: '地图标注员',
+    badge: 'pill-info',
+    perms: ['dashboard', 'map_annotations', 'map_annotations_edit'],
   },
 });
 
@@ -142,6 +147,7 @@ export const AUDIT_MODULE_LABELS = Object.freeze({
   ads: '3D 广告位',
   o2o: 'O2O 商户券',
   media: '素材上传',
+  map_annotations: '地图地名标注',
 });
 
 export function hasPermission(admin, perm) {

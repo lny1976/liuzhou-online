@@ -27,6 +27,7 @@ import { mountOpsView } from './views/ops.js';
 import { mountPlayersView } from './views/players.js';
 import { mountModerationView } from './views/moderation.js';
 import { mountWorldView } from './views/world.js';
+import { mountMapAnnotationsView } from './views/mapAnnotations.js';
 import { mountFireworksView } from './views/fireworks.js';
 import { mountO2OView } from './views/o2o.js';
 import { mountSecurityView } from './views/security.js';
@@ -41,8 +42,9 @@ const NAV_ITEMS = [
   { id: 'moderation', group: '游戏运营', label: '聊天安全与举报', sub: '世界频道巡检 · 热更新词库 · 工单', icon: 'shield', perms: ['moderation', 'moderation_read', 'chat', 'reports'], mount: mountModerationView },
   { id: 'world', group: '世界调控', label: '世界导演与排行榜', sub: '天时气象 · 经济倍率 · 寻宝与赛季', icon: 'globe', perms: ['world', 'economy', 'treasures', 'leaderboards'], mount: mountWorldView },
   { id: 'fireworks', group: '世界调控', label: '烟花导演台', sub: '多剧本排期 · 全参数编排 · 实时点放', icon: 'spark', perms: ['world'], mount: mountFireworksView },
+  { id: 'map-annotations', group: '世界调控', label: '地图地名标注', sub: '小学/小区/地标 CRUD · 点选落点', icon: 'map', perms: ['map_annotations'], mount: mountMapAnnotationsView },
   { id: 'o2o', group: 'O2O 商业', label: '3D 广告与 O2O 商业', sub: '16 巨幕屏位 · 商户核销券 · 漏斗', icon: 'store', perms: ['o2o', 'ads', 'coupons', 'analytics'], mount: mountO2OView },
-  { id: 'security', group: '系统安全', label: '管理员与审计日志', sub: '5 级 RBAC 权限 · 操作快照对比', icon: 'lock', perms: ['*', 'audit_read'], mount: mountSecurityView },
+  { id: 'security', group: '系统安全', label: '管理员与审计日志', sub: '6 级 RBAC 权限 · 操作快照对比', icon: 'lock', perms: ['*', 'audit_read'], mount: mountSecurityView },
 ];
 
 const LOGIN_RIVER_SVG = `

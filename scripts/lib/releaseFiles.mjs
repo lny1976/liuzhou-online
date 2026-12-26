@@ -3,9 +3,21 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // 输入使用白名单。运行库、密钥、上传、缓存及本地历史版本均不进入快照。
-async function collect(root, dir, accept, recursive = true) {
+// optional=true 用于上游仓库未纳入版本管理的目录（如 .agents/rules）：
+// 缺失时静默跳过，保证干净克隆也能跑通 npm test，而不是直接抛错退出。
+async function collect(root, dir, accept, recursive = true, optional = false) {
   const result = [];
-  if (!(await lstat(join(root, dir))).isDirectory()) throw new Error('需要本地目录 ' + dir);
+  let stat;
+  try {
+    stat = await lstat(join(root, dir));
+  } catch (err) {
+    if (optional) return result;
+    throw err;
+  }
+  if (!stat.isDirectory()) {
+    if (optional) return result;
+    throw new Error('需要本地目录 ' + dir);
+  }
   for (const item of await readdir(join(root, dir), { withFileTypes: true })) {
     if (item.name.startsWith('.') || item.name === 'node_modules') continue;
     const rel = dir + '/' + item.name;
@@ -34,7 +46,7 @@ export async function releaseFiles(root) {
     ...(await runtimeFiles(root)),
     ...(await collect(root, 'scripts', /\.mjs$/)),
     ...(await collect(root, 'deploy', /^(?:Caddyfile(?:\.maintenance)?|[\w-]+\.(?:sh|service|html|mjs))$/, false)),
-    ...(await collect(root, '.agents/rules', /\.md$/, false)),
+    ...(await collect(root, '.agents/rules', /\.md$/, false, true)),
     'docs/UI_DESIGN_SPEC.md',
   ].sort();
 }

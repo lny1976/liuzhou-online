@@ -4,8 +4,8 @@
 
 项目已全面完成 **阶段 0 / 阶段 0.6 / 阶段 1 / 阶段 2** 及 **12/01 美术、载具矩阵与实景地标大扩容**，形成可完整试玩的「柳州城中半岛 3D 开放世界 × 第二人生 × 本地生活 O2O 雏形」：
 
-### 1. 地图与实景地标（`7.4km × 8.8km` 柳州城中半岛、河东文昌与南扩片区，`X ∈ [-3200, 4200], Z ∈ [-4000, 4800]`；2026-12 南扩 `Z ∈ [2000, 4800]` 完全落在 `geometry.json` 既有实测地形范围内）
-- **实测地理与基础设施**：`public/data/geometry.json`（实测地形、百里柳江水系、立体路网与高架、**17,502 栋建筑轮廓**——在保留原 14,946 栋基础上，由 `scripts/backfill-gaode-buildings.mjs` 瓦片拼接零破坏补全 **+2,556 栋高德 18 级实测建筑**，东扩区 `X ∈ [3200, 4200]` 建筑密度提升 60%，0 路/河/云轨/地标冲突）与 `public/data/urban-districts.json`（由 `scripts/extract-urban-districts.mjs` 基于原始 GIS 数据生成 **751 处城市功能区**：447 座住宅小区 + 1,021 道真实东/南/西/北门、76 所真实学校 + 146 道校门，当前仍覆盖原 `Z ∈ [-4000, 2000]` 核心区；南扩区建筑/道路/公园直接读取 `geometry.json`，真实小区与学校 POI 待补齐 `gis-data/` 原始高德与 OSM 数据后重跑该脚本扩展）；新增**文昌路下穿东环大道**（`WenchangUnderpass.js`）敞口下穿通道与分层通行；底座由 `maxX = 3200` 无缝向东扩容 1km 至 `maxX = 4200`（`MapBounds.js`），完整覆盖河东文昌片区；
+### 1. 地图与实景地标（`9.6km × 9.6km` 柳州城中半岛、河东文昌与南北东扩片区，`X ∈ [-4800, 4800], Z ∈ [-4800, 4800]`；2026-12 先南扩至 `Z = 4800`，再四向扩至 `geometry.json` 实测全量上限，完整保留原核心区与全部既有地标、标注）
+- **实测地理与基础设施**：`public/data/geometry.json`（实测地形、百里柳江水系、立体路网与高架、**17,502 栋建筑轮廓**——在保留原 14,946 栋基础上，由 `scripts/backfill-gaode-buildings.mjs` 瓦片拼接零破坏补全 **+2,556 栋高德 18 级实测建筑**，东扩区 `X ∈ [3200, 4200]` 建筑密度提升 60%，0 路/河/云轨/地标冲突）与 `public/data/urban-districts.json`（由 `scripts/extract-urban-districts.mjs` 基于原始 GIS 数据生成 **751 处城市功能区**：447 座住宅小区 + 1,021 道真实东/南/西/北门、76 所真实学校 + 146 道校门，当前仍覆盖原 `Z ∈ [-4000, 2000]` 核心区；南扩区建筑/道路/公园直接读取 `geometry.json`，真实小区与学校 POI 待补齐 `gis-data/` 原始高德与 OSM 数据后重跑该脚本扩展）；**管理员可维护的地名标注**：`public/data/map-annotations.json`（由 `scripts/generate-map-annotations.mjs` 生成，246 条实测小学/中学/小区/地标，GCJ-02→WGS84→世界米制投影并做河道与重名校验）首次启动幂等导入 SQLite `map_annotations` 表，`/api/map/annotations` 供游戏 M 大地图实时读取，管理员后台 `/admin#/map-annotations` 支持点选落点与增删改；新增**文昌路下穿东环大道**（`WenchangUnderpass.js`）敞口下穿通道与分层通行；底座由 `X ∈ [-3200, 4200], Z ∈ [-4000, 4800]` 四向扩至 `X ∈ [-4800, 4800], Z ∈ [-4800, 4800]`（`MapBounds.js`，92.16 km²），完整覆盖河东文昌与南扩片区；
 - **9 座跨江大桥**：柳江大桥、文惠桥（双红拱）、文昌大桥（含两侧非机动车道）、红光大桥、柳江铁桥、广雅大桥、壶西大桥、壶东大桥、白沙大桥（`src/map/bridges/`）；
 - **全城核心与航拍实景地标群**（`src/map/landmarks/`，精确坐标索引见 [`LAYOUT.md`](LAYOUT.md)）：
   - 风情港、地王大厦/步步高/人民广场/五星街（商厦与美食街）、窑埠古镇、东门城楼、马鞍山/鱼峰山、金沙角、西来古寺、市委东门、白沙白帆广场；
@@ -117,7 +117,7 @@
 ```text
 ├── index.html / server.mjs / package.json
 ├── AGENT.md                              # 项目开发规范与真实状态总览（本文件）
-├── LAYOUT.md                             # 7.4km × 8.8km 地标、九桥与航拍细部坐标基准
+├── LAYOUT.md                             # 9.6km × 9.6km 地标、九桥与航拍细部坐标基准
 ├── deploy/README.md                      # 本地启动、隔离验收、备份和发布回切说明
 ├── .agents/rules/                        # 美术、工艺、碰撞、联机一致性、部署规则
 ├── docs/
@@ -135,6 +135,7 @@
 ├── public/
 │   ├── audio/id-booth-greeting.mp3       # 户政办证大厅语音问候
 │   ├── data/                             # geometry.json / urban-districts.json 实测地图数据
+│   │                                    # map-annotations.json 为管理员可维护的地名标注种子（246 条）
 │   └── textures/
 │       ├── notebook/                     # 游戏内取景图和步行指引，含桥上小展共用图
 │       ├── pbr/                          # 建筑/地面 PBR 贴图
@@ -142,6 +143,7 @@
 ├── scripts/
 │   ├── lib/                              # 临时库、构建文件清单、实机路径、逐帧记录
 │   ├── extract-urban-districts.mjs       # 城市功能区数据提取工具
+│   ├── generate-map-annotations.mjs      # 地名标注种子生成（GCJ-02→WGS84→世界米制，河道与重名校验）
 │   ├── verify-release.mjs                # npm test 由干净目录安装、构建并串行执行全部验证
 │   ├── verify-wallet.mjs / verify-o2o.mjs / verify-recovery.mjs
 │   ├── verify-rendering.mjs / verify-performance.mjs / verify-endurance.mjs
