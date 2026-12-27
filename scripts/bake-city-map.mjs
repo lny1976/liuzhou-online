@@ -13,8 +13,8 @@
  *   CityMapRenderer.buildCityBaseMap() 对 17,502 栋建筑、路网、桥梁、柳江水系与喀斯特等高线
  *   进行 100% 一致烘焙；
  * - 输出双分辨率 WebP 底图与元数据清单至 public/textures/ui/：
- *     - liuzhou-city-map-base-2048.webp（移动端 2048×1661，轻量低内存）
- *     - liuzhou-city-map-base-4096.webp（桌面端 4096×3322，全屏 M 大地图超清细节）
+ *     - liuzhou-city-map-base-2026.webp（移动端 2048×2048，轻量低内存）
+ *     - liuzhou-city-map-base-7097.webp（桌面端 4000×4000，全屏 M 大地图超清细节）
  *     - liuzhou-city-map-base.json（bounds / width / height / S / bytes 元数据）
  */
 
@@ -167,14 +167,14 @@ async function main() {
         const specs = [
           {
             id: 'mobile',
-            filename: 'liuzhou-city-map-base-2048.webp',
+            filename: 'liuzhou-city-map-base-2026.webp',
             maxDim: 2048,
             scale: 0.68,
             quality: qualityMobile,
           },
           {
             id: 'desktop',
-            filename: 'liuzhou-city-map-base-4096.webp',
+            filename: 'liuzhou-city-map-base-7097.webp',
             maxDim: 4096,
             scale: 0.68,
             quality: qualityDesktop,
