@@ -15,7 +15,7 @@
   },
   "variants": {
     "mobile": {
-      "url": "/public/textures/ui/liuzhou-city-map-base-2048.webp",
+      "url": "/public/textures/ui/liuzhou-city-map-base-2026.webp",
       "width": 2048,
       "height": 2048,
       "S": 0.21333333333333335,
@@ -23,7 +23,7 @@
       "quality": 0.9
     },
     "desktop": {
-      "url": "/public/textures/ui/liuzhou-city-map-base-4096.webp",
+      "url": "/public/textures/ui/liuzhou-city-map-base-7097.webp",
       "width": 4000,
       "height": 4000,
       "S": 0.4166666666666667,
