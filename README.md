@@ -1,10 +1,9 @@
-<div align="center">
-
 # 🌃 网上柳州 · LIUZHOU ONLINE
 
 **3D 实景城市开放世界多人联机游戏 · 完整前后端源码（MIT 开源）**
+(注：展示的图片中有“AI生成”水印为作者使用AI工具将图片调清晰后留下的水印，图片为真实游戏内容展示）
 
-*7.4 km × 6.0 km 柳州城中半岛与百里柳江实测地图 · 20,000+ 注册玩家实机验证 · 仅 2 个运行时依赖*
+*7.4 km × 8.8 km 柳州城中半岛、百里柳江与南岸片区实测地图 · 20,000+ 注册玩家实机验证 · 仅 2 个运行时依赖*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933.svg)](https://nodejs.org/)
@@ -14,6 +13,88 @@
 <img src="docs/screenshots/ae86-snow-bridge.jpg" alt="柳州Online AE86 雪夜文惠桥实机画面" width="92%" />
 
 </div>
+
+---
+
+## 🆕 本 Fork 更新（lny1976/liuzhou-online）
+
+> 本仓库基于 [`tiancaixiexiong1997/liuzhou-online`](https://github.com/tiancaixiexiong1997/liuzhou-online) 分叉，在原作者完整开源版本的基础上新增了 **2 项内容**。原项目代码、玩法与风格**保持原样未做任何删改**，MIT 协议与原作者署名完整保留。
+
+### 1️⃣ 新增地标：东方明珠塔（河东东翼）· 360m
+
+<img src="docs/screenshots/oriental-pearl-tower-day_aigc_label.png" alt="东方明珠塔 河东东翼 360m 滨江观景地标实机画面" width="92%" />
+
+一座完全由 **纯代码程序化生成**的滨江电视塔，位于河东片区开阔绿地 `(2000, 0)`，总高 **360m**（地王主塔 303m 的 1.19 倍），是全城新的一处天际线焦点。
+
+| 项目 | 数据 |
+| :--- | :--- |
+| 落点坐标 | `(X = 2000.0, Z = 0.0)`，地面标高 `+0.3m` |
+| 朝向 | `-1.398 rad`（局部 +Z 朝西北，正对柳江与风情港主视角） |
+| 总高 | **360m**（塔身 4.6–360.3m，塔顶信标 358.5–361.5m） |
+| 塔基三足外缘半径 | 24m |
+| 圆形观景广场半径 | 28m |
+| 排斥区半径 | 34m（抑制程序化建筑、行道树、夜灯与车流进入塔基） |
+| 周边净距 | 最近建筑 104m · 柳江水面 543m · 最近道路中心线 74m · 最近既有精雕地标排斥区 712m |
+| 观景点（可传送） | `(1960, 0)`，正对塔身仰视 |
+| 渲染开销 | **6 个合批 mesh · 79,296 三角面 · 5 种材质 · 0 动态光源** |
+| 碰撞策略 | 仅基座与三足落地墩显式标记 `obstacle`，高空结构不生成整塔空气墙 |
+
+**建模细节**（`src/map/landmarks/OrientalPearlTower.js`，579 行）：
+
+- **12 瓣切面珍珠球体**：下球、中球各 12 瓣、上部太空舱 8 瓣，球面带 **经线肋骨 + 纬向环带**骨架，非光秃球体
+- **多段收分塔身** + 桁架横梁 + 窗棂竖挺
+- **环形观景平台与栏杆**（`OrientalPearl_ObservationGlass`，106–319m 高度段的独立玻璃部件）
+- **基座广场台阶、铺装镶嵌、景观护柱**
+- **三渲二赛璐璐材质**（珍珠粉 / 银白 / 深蓝玻璃），与全城「二次元轻潮 × 建筑白膜」色板统一
+- **夜景仅靠 emissive 自发光**：4 种材质的 `emissiveIntensity` 随昼夜插值变化，**不增加任何动态光源**
+
+**已完整接入游戏各系统**：排斥区（`LandmarkExclusions.js`）· 懒加载水合（`main.js`）· 碰撞（`WorldCollision.js`）· 三渲二描边（`AnimeOutlinePass.js`）· 积雪表面（`SnowSurfaces.js`）· 移动端性能分级（`PerformanceManager.js`）· 全城地图标记与快速传送（`CityMapRenderer.js` / `GameHUD.js`）
+
+> 📍 **怎么去看**：打开游戏按 `M` 打开全城探索地图 → 搜索「东方明珠塔」→ 点传送，即会把你送到塔正前方的仰视观景点。
+
+<img src="docs/screenshots/oriental-pearl-tower-map_aigc_label.png" alt="全城探索地图中的东方明珠塔条目与标记点" width="92%" />
+
+### 2️⃣ 地图南扩：`maxZ` 2000 → 4800（7.4km × 6.0km → **7.4km × 8.8km**）
+
+原项目的地图底座南边界裁在 `Z = 2000`，实测数据其实早已覆盖到 `Z = 4798`。本次把底座边界、联机坐标钳制与全城地图底图纹理一并对齐到实测数据的真实范围。
+
+| 项目 | 变化 |
+| :--- | :--- |
+| 底座边界 `PLINTH_BOUNDS.maxZ` | `2000` → **`4800`** |
+| 地图尺寸 | 7.4km × 6.0km → **7.4km × 8.8km**（面积 44.4 → 65.1 km²） |
+| 新增区域 | `Z ∈ [2000, 4800]`（河东以南的开阔片区） |
+| 新区域内容 | **3,274 栋建筑 · 428 条道路 · 19 片水域 · 133 片公园**（直接取自 `geometry.json` 既有实测数据，无需重新测绘） |
+| 联机坐标钳制 | 服务端 `COORD_LIMIT_XZ` 4500 → **4800**，`server.mjs` 出生点 Z 上限同步放宽 |
+| 全城地图底图 | 2048/4096 两档 webp 底图**重新烘焙**，比例尺改为按 `maxZ` 计算 |
+| 碰撞网格覆盖 | 扩展至 7.4km × 8.8km，单次 `resolveMove` 仍 < 0.2ms（零热路径 GC 分配） |
+
+> ⚠️ **已知限制**：南扩区的建筑 / 道路 / 水域 / 公园直接读取 `geometry.json`，但**真实小区与学校 POI 仍只覆盖原核心区** `Z ∈ [-4000, 2000]`（29 所公办院校全部位于核心区）。补齐南扩区 POI 需要补全 `gis-data/` 下的原始高德与 OSM 数据后重跑 `scripts/extract-urban-districts.mjs`。
+
+### 📋 本 Fork 改动清单
+
+共 **3 个提交、23 个文件、+691 / −31 行**，全部为新增式改动，未触碰既有玩法逻辑：
+
+```text
+feat: add Oriental Pearl Tower landmark        # 新增东方明珠塔 + 全系统接入
+feat: expand south map boundary to Z=4800       # 地图南扩 + 联机钳制 + 底图重烘焙
+refine: detail Oriental Pearl Tower geometry    # 珍珠球分瓣、经纬肋骨、栏杆窗棂、台阶护柱
+```
+
+核心改动文件：
+
+| 文件 | 改动 |
+| :--- | :--- |
+| `src/map/landmarks/OrientalPearlTower.js` | 🆕 新增，579 行程序化建塔 |
+| `src/main.js` | 注册图层、懒加载水合与元信息 |
+| `src/map/LandmarkExclusions.js` | 新增塔基排斥区 |
+| `src/map/MapBounds.js` | 南边界 `maxZ` 扩至 4800 |
+| `src/ui/GameHUD.js` | 全城地图新增塔条目与传送 |
+| `src/ui/CityMapRenderer.js` | 底图比例尺与尺寸对齐新边界 |
+| `src/map/physics/WorldCollision.js` | 碰撞覆盖范围扩展 |
+| `src/engine/PerformanceManager.js` | 移动端常驻渲染分级 |
+| `src/engine/AnimeOutlinePass.js` / `SnowSurfaces.js` | 描边与积雪白名单 |
+| `server.mjs` / `server/MultiplayerServer.mjs` | 联机坐标钳制放宽 |
+| `AGENT.md` / `LAYOUT.md` | 地图尺寸、地标坐标基准同步更新 |
 
 ---
 
@@ -44,9 +125,9 @@
 
 ## ✨ 核心亮点与硬核规模
 
-- **真实城市尺度的 3D 实景地图（`7.4 km × 6.0 km`）**
+- **真实城市尺度的 3D 实景地图（`7.4 km × 8.8 km`）**
   - 收录 **17,502 栋** 实测 3D 建筑轮廓、**751 处** 城市功能区（447 座住宅小区 + 76 所学校）、**9 座跨江大桥**（文惠桥双红拱、柳江大桥、文昌大桥、红光大桥、柳江铁桥等）。
-  - 手工精雕柳州标志性地标与校园：风情港、地王大厦、五星街、窑埠古镇、东门城楼、马鞍山/鱼峰山、柳州文庙、柳州工业博物馆、华润万象城、30m 柳宗元雕像、青云路早市以及 **29 所实景可进校园**。
+  - 手工精雕柳州标志性地标与校园：风情港、地王大厦、五星街、窑埠古镇、东门城楼、马鞍山/鱼峰山、柳州文庙、柳州工业博物馆、华润万象城、30m 柳宗元雕像、青云路早市、**东方明珠塔（360m 滨江观景塔）** 以及 **29 所实景可进校园**。
 - **54 万+ 行纯代码程序化 3D 美术（0 外部 `.glb` 模型依赖）**
   - 全仓库 **755 个 JS/MJS 模块、548,000+ 行源码**，采用纯代码程序化几何合批（`mergeWithVertexColors`）+ 自定义 `fwidth` 日式三渲二赛璐璐着色器 + 建筑师白膜双模式，兼顾端游质感与手机/集显高帧率。
 - **19 款中国左舵精雕载具 + 陆海空多维玩法**
@@ -89,13 +170,6 @@ npm run dev
 > ```
 > 默认首次运行会自动在 `server/data/` 下创建干净的本地 SQLite 数据库，不含任何线上玩家数据。
 
-### 管理员运营指挥台与地图地名标注
-
-- 入口：`http://127.0.0.1:4200/admin`；首次启动自动创建超级管理员 `xiexiong`，初始密码见 `ADMIN_INIT_PASSWORD` 或 `server/AdminService.mjs` 默认配置，首次登录强制改密。
-- RBAC 6 级角色：`super_admin / ops / gm_support / moderator / o2o_ops / map_editor`；新增 `map_annotations`（只读）与 `map_annotations_edit`（增删改）权限。
-- **地图地名标注**：`#/map-annotations` 页面支持在 Scheme A 全城底图点选 `(X, Z)` 落点，新增 / 编辑 / 删除小学、中学、小区、地标等名称，筛选、隐藏与二次确认删除，全部写入审计日志。保存后通过 `GET /api/map/annotations` 立即同步到游戏 `M` 大地图的「地名」分类与全城零重叠标签布局。
-- 首次启动幂等导入 `public/data/map-annotations.json`（246 条实测地名标注），后续以 SQLite `map_annotations` 表为准；需要重新生成初始种子时运行 `node scripts/generate-map-annotations.mjs`。
-
 ---
 
 ## 🎮 核心操作快捷键
@@ -125,7 +199,7 @@ liuzhou-online/
 ├── src/
 │   ├── main.js             # 客户端主循环与子系统编排
 │   ├── engine/             # 渲染管线、三渲二赛璐璐材质、动态昼夜天穹、雾效与光照
-│   ├── map/                # 7.4km×6.0km 地形、柳江水系、路网、9 座大桥、精雕地标与 29 所校园
+│   ├── map/                # 7.4km×8.8km 地形、柳江水系、路网、9 座大桥、精雕地标与 29 所校园
 │   ├── player/             # 角色控制、19 款纯代码载具、物理碰撞、车库棚拍与漂移胎烟
 │   ├── game/               # 房产公寓、游艇水运、高架云轨、钓鱼水族馆、街机/酒馆/泳池与小游戏
 │   ├── npc/                # 街坊 NPC 流式对象池、日夜作息与雨天撑伞
@@ -184,7 +258,8 @@ cp deploy/server.env.example deploy/.secrets/server.env
 
 本项目采用 **[MIT License](LICENSE)** 开源——你可以自由使用、修改、学习、二次开发甚至商用，只需保留原始版权声明。
 
-- **作者**：阿雄爱折腾（谢雄 / [@tiancaixiexiong1997](https://github.com/tiancaixiexiong1997)）
+- **原作者**：阿雄爱折腾（谢雄 / [@tiancaixiexiong1997](https://github.com/tiancaixiexiong1997)）
+- **本 Fork 维护者**：[@lny1976](https://github.com/lny1976) —— 新增东方明珠塔地标与地图南扩，原作者代码与署名完整保留
 - **特别鸣谢**：每一位进入过《柳州Online》、在文惠桥漂移、在柳江边放烟花、给我提过建议的 20,000+ 位玩家！
 
 如果这个开源项目帮到了你，欢迎 **Star ⭐ / Fork 🍴 / 提交 PR**，一起把更多城市的烟火气装进 3D 开放世界里！
