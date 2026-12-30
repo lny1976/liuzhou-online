@@ -1,0 +1,27 @@
+name: airship-ride-sync
+on:
+  push:
+    branches: [airship-original-map]
+    paths:
+      - '.github/workflows/airship-ride-sync.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: airship-original-map
+      - name: Apply airship ride files from build artifact
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/airship-ride.zip "https://aka.doubaocdn.com/s/Vwzidyjvdr"
+          unzip -oq /tmp/airship-ride.zip -d /tmp/airship-ride
+          cp -a /tmp/airship-ride/. .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f .github/workflows/airship-ride-sync.yml
+          git add -A
+          git commit -m "feat(airship): 添加乘坐飞艇功能（F 登艇/下艇、电影视角与艇顶甲板第一视角）"
+          git push origin HEAD:airship-original-map
