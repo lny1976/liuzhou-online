@@ -1628,7 +1628,7 @@ async function bootstrap() {
     { createCityLivingTraffic },
     { createCityPulseEngine },
     { createStreetStallBusiness },
-    { createSkyMonorailSystem },
+    { createSkyMonorailSystem, createAirshipSystem },
     { createPublicSchoolsSystem, buildSchoolPreview },
     { createLiuzhouMixCLayer },
     { createLiuZongyuanStatueLayer },
@@ -1933,6 +1933,7 @@ async function bootstrap() {
     blocked:()=>isFirstPlayTutorialBlocking() || otherworld.isEnabled(),
   });
   let monorail = null;
+  let airship = null;
   let maanshanScenic = null;
   let fishing = null;
   let aquariumViewActive = false;
@@ -2801,6 +2802,12 @@ async function bootstrap() {
     walk(root);
   };
   registerLateStaticShadows(monorail.group, true);
+
+  // 7c-2. 飞艇 A 线「城中·柳江画廊环线」：观景飞艇 + 4 座系留塔环形浮台（窑埠·工博 / 文庙·马鞍山 / 青云·西来 / 东堤·壶东），按时刻表环线运行
+  airship = createAirshipSystem({ mapCtx, materials: engine.materials });
+  engine.addLayer('AirshipLayer', airship.group);
+  registerLateStaticShadows(airship.group, true);
+  obstacleGrid.addStaticLayer?.(airship.stations);
 
   const schoolsGroup = new THREE.Group();
   schoolsGroup.name = 'PublicSchoolsLayer';
@@ -4515,6 +4522,7 @@ async function bootstrap() {
     stallBusiness,
     firstPlayTutorial,
     monorail,
+    airship,
     schools,
     mixc,
     liuZongyuanStatue,
@@ -7077,6 +7085,8 @@ async function bootstrap() {
         disembark: () => watercraft?.disembark?.(),
       };
     },
+    getAirshipState: () => airship?.getState?.() || null,
+    getAirshipTimetable: () => airship?.getTimetable?.() || null,
     getMonorailState: () => {
       const mrHud = monorail?.getHudState?.() || null;
       const mrSt = monorail?.getState?.() || null;
@@ -8482,6 +8492,7 @@ async function bootstrap() {
 
     let remotePlayersUpdated = false;
     let monorailUpdated = false;
+    let airshipUpdated = false;
     let watercraftUpdated = false;
     let luobozhouUpdated = false;
     if (directorStudio?.isDroneActive) {
@@ -8505,6 +8516,10 @@ async function bootstrap() {
       monorail?.update?.(dt, elapsed, effectiveCityGlow, engine.camera.position);
       monorailUpdated = true;
       if (_prof) _prof.record('monorail', performance.now() - _tMr);
+      const _tAs = _prof ? performance.now() : 0;
+      airship?.update?.(dt, elapsed, effectiveCityGlow, engine.camera.position);
+      airshipUpdated = true;
+      if (_prof) _prof.record('airship', performance.now() - _tAs);
       // 百里柳江水上载具/派对游艇：先推进巡航船体位姿与动态 OBB 到当前帧，再运行 player.update(dt)，实现船长巡航甲板自由行走 0 帧延迟/0 抖动
       const _tWc = _prof ? performance.now() : 0;
       _watercraftUpdateOpts.timeOfDay = effectiveDiscreteTod || 'day';
@@ -8554,6 +8569,7 @@ async function bootstrap() {
     _tickFrame.focusPos = focusPos;
     _tickFrame.remotePlayersUpdated = remotePlayersUpdated;
     _tickFrame.monorailUpdated = monorailUpdated;
+    _tickFrame.airshipUpdated = airshipUpdated;
     _tickFrame.watercraftUpdated = watercraftUpdated;
     _tickFrame.luobozhouUpdated = luobozhouUpdated;
   });
@@ -8608,6 +8624,9 @@ async function bootstrap() {
 
     if (!_tickFrame.monorailUpdated) {
       monorail?.update?.(dt, elapsed, effectiveCityGlow, engine.camera.position);
+    }
+    if (!_tickFrame.airshipUpdated) {
+      airship?.update?.(dt, elapsed, effectiveCityGlow, engine.camera.position);
     }
     schools?.update?.(dt, effectiveCityGlow, engine.camera.position);
     mixc?.update?.(dt, effectiveCityGlow);
@@ -9085,6 +9104,7 @@ async function bootstrap() {
       viaductAndCreekBridges,
       terrainAndRiver,
       monorail?.group,
+      airship?.group,
       schools?.group,
       mixc?.group,
       liuZongyuanStatue?.group,
@@ -9387,6 +9407,7 @@ async function bootstrap() {
     handleDronePhotoAction,
     firstPlayTutorial,
     monorail,
+    airship,
     schools,
     mixc,
     liuZongyuanStatue,
@@ -9501,6 +9522,7 @@ async function bootstrap() {
         urbanDistricts: urbanDistricts.userData.stats || null,
         streaming: streetStreamer.userData?.stats || null,
         monorail: monorail?.getStats?.() || null,
+        airship: airship?.stats || null,
         schools: schools?.getStats?.() || null,
         mixc: mixc?.stats || null,
         liuZongyuanStatue: liuZongyuanStatue?.stats || null,

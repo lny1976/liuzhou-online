@@ -2,6 +2,7 @@ import { placeStreetNames } from './AtlasRoads.js';
 import { atlasCaption, drawEntranceLink, hasAtlasRoute, layoutAtlasPins } from './CityAtlas.js';
 import { PLINTH_BOUNDS } from '../map/MapBounds.js';
 import { assetUrl, originAssetUrl } from '../engine/AssetUrl.js';
+import { AIRSHIP_ROUTE_A } from '../map/transit/AirshipRouteA.js';
 
 /**
  * 网上柳州 · 全城大地图制图与实时交互渲染引擎 (Scheme A)
@@ -1309,6 +1310,174 @@ function createCityBaseMapJob(geo, { scale = 0.68, bounds, maxDim = null } = {})
       }
     }
     g.restore();
+  });
+
+// ---------------------------------------------------------------------------
+// 飞艇 A 线 · 城中·柳江画廊环线（2D 底图航线绘制）
+// 曲线采样与 three.CatmullRomCurve3(centripetal) 数学一致，保证 2D 航线与 3D 飞行轨迹重合。
+// ---------------------------------------------------------------------------
+function evalCentripetalCR(a, b, ta, tb, t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * ta + (-2 * t3 + 3 * t2) * b + (t3 - t2) * tb;
+}
+
+function sampleClosedCentripetalCR(points, perSeg = 18) {
+  const n = points.length;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = points[(i - 1 + n) % n];
+    const p1 = points[i];
+    const p2 = points[(i + 1) % n];
+    const p3 = points[(i + 2) % n];
+    let dt0 = Math.pow((p0.x - p1.x) ** 2 + (p0.z - p1.z) ** 2, 0.25);
+    let dt1 = Math.pow((p1.x - p2.x) ** 2 + (p1.z - p2.z) ** 2, 0.25);
+    let dt2 = Math.pow((p2.x - p3.x) ** 2 + (p2.z - p3.z) ** 2, 0.25);
+    if (dt1 < 1e-4) dt1 = 1;
+    if (dt0 < 1e-4) dt0 = dt1;
+    if (dt2 < 1e-4) dt2 = dt1;
+    const tx1 = ((p1.x - p0.x) / dt0 - (p2.x - p0.x) / (dt0 + dt1) + (p2.x - p1.x) / dt1) * dt1;
+    const tz1 = ((p1.z - p0.z) / dt0 - (p2.z - p0.z) / (dt0 + dt1) + (p2.z - p1.z) / dt1) * dt1;
+    const tx2 = ((p2.x - p1.x) / dt1 - (p3.x - p1.x) / (dt1 + dt2) + (p3.x - p2.x) / dt2) * dt1;
+    const tz2 = ((p2.z - p1.z) / dt1 - (p3.z - p1.z) / (dt1 + dt2) + (p3.z - p2.z) / dt2) * dt1;
+    for (let k = 0; k < perSeg; k++) {
+      const t = k / perSeg;
+      out.push({
+        x: evalCentripetalCR(p1.x, p2.x, tx1, tx2, t),
+        z: evalCentripetalCR(p1.z, p2.z, tz1, tz2, t),
+      });
+    }
+  }
+  return out;
+}
+
+function paintAirshipRouteA2D(g, B, S, X, Z) {
+  const route = AIRSHIP_ROUTE_A;
+  if (!route || !Array.isArray(route.waypoints) || route.waypoints.length < 4) return;
+  const visible = route.waypoints.some(([x, z]) => x > B.minX - 300 && x < B.maxX + 300 && z > B.minZ - 300 && z < B.maxZ + 300);
+  if (!visible) return;
+
+  const lineW = Math.max(1.3, 26 * S);
+  const dash = Math.max(4.5, 52 * S);
+  const gap = Math.max(3.2, 34 * S);
+  const samp = sampleClosedCentripetalCR(route.waypoints.map(([x, z]) => ({ x, z })), 18);
+
+  g.save();
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+
+  const trace = () => {
+    g.beginPath();
+    for (let i = 0; i < samp.length; i++) {
+      const px = X(samp[i].x);
+      const pz = Z(samp[i].z);
+      if (i === 0) g.moveTo(px, pz);
+      else g.lineTo(px, pz);
+    }
+    g.closePath();
+  };
+
+  // 1) 纸白护边（压在建筑/路网上仍保持清晰）
+  trace();
+  g.setLineDash([]);
+  g.strokeStyle = 'rgba(247, 249, 246, 0.9)';
+  g.lineWidth = lineW + 2.6;
+  g.stroke();
+
+  // 2) 朱红虚线航线（与飞艇涂装同色 #e0603f）
+  trace();
+  g.setLineDash([dash, gap]);
+  g.strokeStyle = '#e0603f';
+  g.lineWidth = lineW;
+  g.stroke();
+  g.setLineDash([]);
+
+  // 3) 四座系留塔浮台站点（白底朱红环 + 实心点 + 站名）
+  const fs = Math.max(12, Math.round(235 * S));
+  for (const st of route.stations) {
+    if (st.x < B.minX - 200 || st.x > B.maxX + 200 || st.z < B.minZ - 200 || st.z > B.maxZ + 200) continue;
+    const px = X(st.x);
+    const pz = Z(st.z);
+    const r = Math.max(4.6, 104 * S);
+    // 外圈白晕
+    g.beginPath();
+    g.arc(px, pz, r + Math.max(1.5, r * 0.42), 0, Math.PI * 2);
+    g.fillStyle = 'rgba(247, 249, 246, 0.94)';
+    g.fill();
+    // 白底朱红环
+    g.beginPath();
+    g.arc(px, pz, r, 0, Math.PI * 2);
+    g.fillStyle = '#ffffff';
+    g.fill();
+    g.strokeStyle = '#b9482f';
+    g.lineWidth = Math.max(1.7, r * 0.42);
+    g.stroke();
+    // 中心点
+    g.beginPath();
+    g.arc(px, pz, r * 0.44, 0, Math.PI * 2);
+    g.fillStyle = '#e0603f';
+    g.fill();
+    // 站名（浮台上方）
+    const label = st.name || '';
+    if (label) paintAirshipHaloText(g, label, px, pz - (r + fs * 0.86), fs, '#9c3a24');
+  }
+
+  // 4) 航线图例（环线北缘上方：小飞艇图标 + 航线名）
+  {
+    const lx = X(-1180);
+    const lz = Z(-3010);
+    const text = '飞艇 A 线 · 柳江画廊环线';
+    const fsL = Math.max(12, Math.round(225 * S));
+    g.font = `800 ${fsL}px ${UI_FONT}`;
+    const tw = g.measureText(text).width;
+    const iconW = fsL * 2.0;
+    const totalW = iconW + fsL * 0.55 + tw;
+    const startX = lx - totalW / 2;
+    // 图标：小飞艇（米白椭圆 + 朱红描边 + 吊舱）
+    const cx = startX + iconW * 0.5;
+    const cy = lz;
+    g.beginPath();
+    g.ellipse(cx, cy, iconW * 0.5, iconW * 0.22, 0, 0, Math.PI * 2);
+    g.fillStyle = '#f6f0e4';
+    g.fill();
+    g.strokeStyle = '#b9482f';
+    g.lineWidth = Math.max(1.4, 1.5 + fsL * 0.06);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(cx + iconW * 0.42, cy);
+    g.lineTo(cx + iconW * 0.6, cy);
+    g.strokeStyle = '#b9482f';
+    g.stroke();
+    g.beginPath();
+    g.rect(cx - iconW * 0.2, cy + iconW * 0.22, iconW * 0.4, iconW * 0.12);
+    g.fillStyle = '#e0603f';
+    g.fill();
+    // 文本
+    paintAirshipHaloText(g, text, startX + iconW + fsL * 0.55 + tw * 0.5, lz, fsL, '#a8402a');
+  }
+
+  g.restore();
+}
+
+function paintAirshipHaloText(g, text, x, y, fs, color = '#39424e', rot = 0) {
+  g.save();
+  g.translate(x, y);
+  if (rot) g.rotate(rot);
+  g.font = `800 ${fs}px ${UI_FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = Math.max(2.6, fs * 0.3);
+  g.strokeStyle = 'rgba(247,249,246,0.94)';
+  g.strokeText(text, 0, 0);
+  g.fillStyle = color;
+  g.fillText(text, 0, 0);
+  g.restore();
+}
+
+  // Step 8: 2026-12 飞艇 A 线「城中·柳江画廊环线」观光航线（朱红虚线 + 4 座系留塔浮台站点 + 航线名，绘于路网/建筑之上）
+  tasks.push(() => {
+    paintAirshipRouteA2D(g, B, S, X, Z);
   });
 
   let taskIndex = 0;

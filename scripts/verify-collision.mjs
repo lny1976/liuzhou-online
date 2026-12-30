@@ -129,6 +129,8 @@ async function runStaticChecks() {
     // Self-register internally via meshObstacles / obstacleGrid
     'SkyMonorailLayer',
     'PublicSchoolsLayer',
+    // main.js: obstacleGrid.addStaticLayer(airship.stations)（系留塔基座/塔身下段碰撞障碍）
+    'AirshipLayer',
     // Export extraObstacleMeshes registered in main.js
     'RoadNetworkLayer',
     'TerrainAndRiverLayer',

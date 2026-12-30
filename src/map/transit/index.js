@@ -6,6 +6,7 @@ import { createSkyMonorailTrack } from './SkyMonorailTrack.js';
 import { STATION_DIMS, createSkyMonorailStations } from './SkyMonorailStations.js';
 import { REST_RAIL } from '../../net/NetSyncFlags.js';
 import { TRAIN_DIMS, TRAIN_BENCHES, createSkyMonorailTrains } from './SkyMonorailTrain.js';
+export { createAirshipSystem } from './AirshipSystem.js';
 
 /**
  * 「龙城云轨」总控集成模块（src/map/transit/index.js）
