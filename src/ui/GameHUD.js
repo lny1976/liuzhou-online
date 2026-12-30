@@ -113,6 +113,7 @@ const ICON = {
   mission: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.8L4.8 11h4.6L8.8 17.2 15.2 9h-4.6L11 2.8z"/></svg>`,
   shop: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 7.2h11.6l-.9 9.2a1.4 1.4 0 0 1-1.4 1.2H6.5a1.4 1.4 0 0 1-1.4-1.2l-.9-9.2z"/><path d="M7.2 7.2V5.6a2.8 2.8 0 0 1 5.6 0v1.6"/></svg>`,
   monorail: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 12.6h13.6v-3a3.6 3.6 0 0 0-3.6-3.6H6.8a3.6 3.6 0 0 0-3.6 3.6v3z"/><path d="M5.6 9.6h8.8M2.2 15.2h15.6M6.8 12.6v2.6M13.2 12.6v2.6"/></svg>`,
+  airship: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2.4 9.1c0-2.5 3.2-4.4 7.6-4.4s7.6 1.9 7.6 4.4c0 2.3-2.6 4-6.1 4.3l-1.3 2.5H7l-.6-2.8C4.1 12.9 2.4 11.2 2.4 9.1z"/><path d="M5.2 9.1h9.6M7.6 14.2h4.8"/></svg>`,
   megaphone: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.2h2.8l7.6-3.8v11.2L6 11.8H3.2a1 1 0 0 1-1-1V9.2a1 1 0 0 1 1-1z"/><path d="M5.4 11.8l1.2 4.1a.9.9 0 0 0 .86.65h1.1"/><path d="M16 7.5a3.6 3.6 0 0 1 0 5"/></svg>`,
   school: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 8.2L10 4.2l7.8 4-7.8 4-7.8-4z"/><path d="M5.4 9.8v4.3c0 1.2 2.1 2.2 4.6 2.2s4.6-1 4.6-2.2V9.8"/><path d="M17.2 8.5v4.5"/></svg>`,
   bell: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.2a4.6 4.6 0 0 0-4.6 4.6v2.8L3.8 13v1h12.4v-1l-1.6-2.4V7.8A4.6 4.6 0 0 0 10 3.2z"/><path d="M8.3 15.8a1.9 1.9 0 0 0 3.4 0"/></svg>`,
@@ -333,6 +334,7 @@ export function createGameHUD({
   isBasketballActive = null,
   isTelescopeActive = null,
   monorail = null,
+  airship = null,
   watercraft = null,
   schools = null,
   mixc = null,
@@ -364,6 +366,7 @@ export function createGameHUD({
   getOtherworldState = null,
 }) {
   let monorailRef = monorail;
+  let airshipRef = airship;
   let watercraftRef = watercraft;
   let schoolsRef = schools;
   let touchControlsRef = null;
@@ -1003,8 +1006,9 @@ export function createGameHUD({
       <div class="mr-capsule">
         <div class="mr-left">
           <span class="mr-diamond"></span>
-          ${ICON.monorail}
-          <span>龙城云轨 · 1号</span>
+          ${ICON.monorail.replace('<svg', '<svg data-mr-ico="rail"')}
+          ${ICON.airship.replace('<svg', '<svg data-mr-ico="air" style="display:none"')}
+          <span data-mr-brand>龙城云轨 · 1号</span>
         </div>
         <div class="mr-right">
           <span class="mr-station" data-mr-station>下一站 · 风情港·水上站</span>
@@ -1214,6 +1218,9 @@ export function createGameHUD({
   const handM = $('[data-hand-m]');
   const monorailBarEl = $('[data-monorail-bar]');
   const mrPillEl = $('[data-mr-pill]');
+  const mrBrandEl = $('[data-mr-brand]');
+  const mrRailIcoEl = $('[data-mr-ico="rail"]');
+  const mrAirIcoEl = $('[data-mr-ico="air"]');
   const mrStationEl = $('[data-mr-station]');
   const mrEtaEl = $('[data-mr-eta]');
   const mrScenicEl = $('[data-mr-scenic]');
@@ -1248,8 +1255,11 @@ export function createGameHUD({
     const watercraftActive = Boolean(watercraftRef?.isPiloting?.() || watercraftRef?.isRiding?.());
     const hideControls = scenicActive || fishingActive || streetGameActive || aquariumActive || watercraftActive;
     const mrHud = !hideControls ? monorailRef?.getHudState?.() || null : null;
+    const airHud = !hideControls ? airshipRef?.getHudState?.() || null : null;
+    const isAirshipRiding = Boolean(!hideControls && player.isExternalRiding && airHud?.visible);
     const isMonorailRiding = Boolean(
       !hideControls &&
+      !isAirshipRiding &&
       player.isExternalRiding &&
       mrHud &&
       mrHud.visible &&
@@ -1257,13 +1267,15 @@ export function createGameHUD({
     );
     const m = hideControls
       ? 'hidden'
-      : isMonorailRiding
-        ? 'monorail'
-        : mode === 'drive'
-          ? 'drive'
-          : mode === 'ride'
-            ? 'ride'
-            : 'foot';
+      : isAirshipRiding
+        ? 'airship'
+        : isMonorailRiding
+          ? 'monorail'
+          : mode === 'drive'
+            ? 'drive'
+            : mode === 'ride'
+              ? 'ride'
+              : 'foot';
     if (m === lastCtrlMode) return;
     lastCtrlMode = m;
     document.body.dataset.vehicleKeys = m==='drive'||m==='ride' ? '1' : '0';
@@ -1278,7 +1290,14 @@ export function createGameHUD({
     controlsEl.hidden = false;
     const cursorKey = getCursorUnlockKeyLabel();
     const groups =
-      m === 'monorail'
+      m === 'airship'
+        ? [
+            ['V', '第一视角', 'view'],
+            ['F', '下艇', 'mr-interact'],
+            ['P', '航拍', 'photo'],
+            [cursorKey, '鼠标', 'cursor-unlock'],
+          ]
+        : m === 'monorail'
         ? [
             ['WASD', '车内漫步', ''],
             ['F', '靠站下车', 'mr-interact'],
@@ -4681,7 +4700,8 @@ export function createGameHUD({
     } else if (a === 'mr-music') {
       dispatchHudKey('KeyR');
     } else if (a === 'mr-interact') {
-      monorailRef?.triggerInteract?.(player.position);
+      if (airshipRef?.isRiding?.()) airshipRef?.triggerInteract?.(player.position);
+      else monorailRef?.triggerInteract?.(player.position);
     } else if (a === 'lifestyle') {
       sfx()?.playUiClick?.();
       if (typeof openLifestyleHubHandler === 'function') openLifestyleHubHandler();
@@ -8434,7 +8454,9 @@ export function createGameHUD({
     const scenicActive = Boolean(maanshanScenic?.isActive?.());
     const mrHud =
       !scenicActive && !hidden && visible && !player.photo && !isAnyModalOpen() && !indoorManager?.isIndoors?.()
-        ? monorailRef?.getHudState?.() || null
+        ? airshipRef?.getHudState?.()?.visible
+          ? airshipRef.getHudState()
+          : monorailRef?.getHudState?.() || null
         : null;
     const showMr = Boolean(mrHud && mrHud.visible);
     if (!showMr) {
@@ -8460,10 +8482,15 @@ export function createGameHUD({
       root.classList.add('monorail-active');
     }
 
-    const sig = `${mrHud.badge}|${mrHud.docked ? 1 : 0}|${mrHud.stationText}|${mrHud.etaText}`;
+    const brandText = mrHud.brand || '龙城云轨 · 1号';
+    const sig = `${brandText}|${mrHud.badge}|${mrHud.docked ? 1 : 0}|${mrHud.stationText}|${mrHud.etaText}`;
     if (monorailBarEl.hidden || domCache.mrSig !== sig) {
       domCache.mrSig = sig;
       monorailBarEl.hidden = false;
+      if (mrBrandEl) mrBrandEl.textContent = brandText;
+      const isAirshipHud = mrHud.kind === 'airship';
+      if (mrRailIcoEl) mrRailIcoEl.style.display = isAirshipHud ? 'none' : '';
+      if (mrAirIcoEl) mrAirIcoEl.style.display = isAirshipHud ? '' : 'none';
       if (mrPillEl) {
         mrPillEl.textContent = mrHud.badge || '自由漫步';
         mrPillEl.classList.toggle('docked', Boolean(mrHud.docked));
@@ -8506,7 +8533,8 @@ export function createGameHUD({
     // 底部快捷键栏与顶部云轨条同步：云轨音乐激活高亮 + 第一/电影视角标签（复用缓存节点，零每帧 querySelectorAll）
     const isRidingMr = mrHud.mode !== 'platform';
     if (mrViewBtnEl && mrViewBtnEl.hidden === isRidingMr) mrViewBtnEl.hidden = !isRidingMr;
-    if (mrMusicBtnEl && mrMusicBtnEl.hidden === isRidingMr) mrMusicBtnEl.hidden = !isRidingMr;
+    const wantMusicBtn = isRidingMr && mrHud.kind !== 'airship';
+    if (mrMusicBtnEl && mrMusicBtnEl.hidden === wantMusicBtn) mrMusicBtnEl.hidden = !wantMusicBtn;
     const wantMusicOn = Boolean(mrHud.musicPlaying);
     if (domCache.mrMusicOn !== wantMusicOn) {
       domCache.mrMusicOn = wantMusicOn;

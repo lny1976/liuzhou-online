@@ -9341,6 +9341,9 @@ export function createPlayer({ engine, collision, mapCtx, spawn, obstacleGrid = 
     get isExternalRiding() {
       return externalRide !== null;
     },
+    getExternalRide() {
+      return externalRide;
+    },
     get canUseExternalEmotes() {
       return Boolean(externalRide && typeof externalRide.allowEmotes === 'function' && externalRide.allowEmotes());
     },

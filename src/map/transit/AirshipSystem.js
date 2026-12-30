@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AIRSHIP_ROUTE_A } from './AirshipRouteA.js';
-import { createAirshipModel } from './AirshipModel.js';
+import { createAirshipModel, OBSERVATION_DECK } from './AirshipModel.js';
 import { createAirshipStations } from './AirshipStations.js';
 
 /**
@@ -30,7 +30,7 @@ function wrapAngle(a) {
   return a;
 }
 
-export function createAirshipSystem({ mapCtx = null } = {}) {
+export function createAirshipSystem({ mapCtx = null, materials = null, player = null, hud = null, sound = null } = {}) {
   const route = AIRSHIP_ROUTE_A;
   const group = new THREE.Group();
   group.name = 'AirshipSystem';
@@ -111,7 +111,7 @@ export function createAirshipSystem({ mapCtx = null } = {}) {
   // -------------------------------------------------------------------------
   // 2. 站点 + 飞艇模型
   // -------------------------------------------------------------------------
-  const stations = createAirshipStations(route);
+  const stations = createAirshipStations(route, mapCtx);
   group.add(stations.group);
 
   const model = createAirshipModel();
@@ -138,6 +138,7 @@ export function createAirshipSystem({ mapCtx = null } = {}) {
   };
   let bankSmoothed = 0;
   let lastStationIndex = -1;
+  let lastElapsed = 0;
   const stationNameOf = (i) => stationSpecs[i]?.name || '';
 
   function stepSim(dt) {
@@ -224,21 +225,14 @@ export function createAirshipSystem({ mapCtx = null } = {}) {
 
   let hudState = null;
 
-  function update(dt, elapsed, nightFactor = 0) {
-    const safeDt = Math.max(0, Math.min(0.25, Number.isFinite(dt) ? dt : 0));
-    stepSim(safeDt);
-    const cur = applyTransform(elapsed, safeDt);
-    // 灯光随夜色 + 螺旋桨转速
-    model.setNight(nightFactor);
-    model.update(safeDt, cur.speed / V_MAX, elapsed);
-    stations.update(safeDt, elapsed, nightFactor);
-    hudState = {
+  function buildHudState(cur) {
+    return {
       mode: sim.mode,
       legIndex: sim.legIndex,
       stationIndex: cur.stationIdx,
       stationName: cur.stationIdx >= 0 ? stationNameOf(cur.stationIdx) : '',
       speed: Number(cur.speed.toFixed(2)),
-      altitude: Number((airshipGroup.position.y).toFixed(1)),
+      altitude: Number(airshipGroup.position.y.toFixed(1)),
       arc: Number(cur.arc.toFixed(1)),
       x: Number(airshipGroup.position.x.toFixed(1)),
       z: Number(airshipGroup.position.z.toFixed(1)),
@@ -248,6 +242,26 @@ export function createAirshipSystem({ mapCtx = null } = {}) {
       cycleTime: Number(cycleTime.toFixed(1)),
       totalLength: Number(totalLength.toFixed(1)),
     };
+  }
+
+  function update(dt, elapsed, nightFactor = 0) {
+    lastElapsed = Number.isFinite(elapsed) ? elapsed : lastElapsed;
+    const safeDt = Math.max(0, Math.min(0.25, Number.isFinite(dt) ? dt : 0));
+    if (ride.boardCooldown > 0) ride.boardCooldown = Math.max(0, ride.boardCooldown - safeDt);
+    // 兜底：若外部直接清空/替换了 externalRide 而没走 exitRide，自动清理乘坐状态避免幽灵提示
+    if (ride.active && player?.getExternalRide && player.getExternalRide() !== rideController) {
+      ride.active = false;
+      ride.chaseCamera = true;
+      ride.pendingLookInit = null;
+      ride.savedView = null;
+    }
+    stepSim(safeDt);
+    const cur = applyTransform(elapsed, safeDt);
+    // 灯光随夜色 + 螺旋桨转速
+    model.setNight(nightFactor);
+    model.update(safeDt, cur.speed / V_MAX, elapsed);
+    stations.update(safeDt, elapsed, nightFactor);
+    hudState = buildHudState(cur);
     lastStationIndex = cur.stationIdx;
     return hudState;
   }
@@ -282,6 +296,327 @@ export function createAirshipSystem({ mapCtx = null } = {}) {
     return { cycleSec: Math.round(cycleTime), totalLengthM: Math.round(totalLength), dwellSec: DWELL, cruiseSpeed: V_MAX, rows };
   }
 
+
+  // -------------------------------------------------------------------------
+  // 4. 乘坐飞艇（登艇 / 电影视角 / 艇顶甲板第一视角 / 下艇）
+  //    沿用 PlayerController 的 externalRide 机制：站在艇顶露天观景甲板上，
+  //    飞艇按原时刻表环线运行，停靠时可按 F 下艇，飞行中按 F 可就近站点下艇。
+  // -------------------------------------------------------------------------
+  const stationEntities = stations.stations;
+  const _rideFwd = new THREE.Vector3();
+  const _ridePos = new THREE.Vector3();
+  const _rideEye = new THREE.Vector3();
+  const _rideLook = new THREE.Vector3();
+  const _rideCam = new THREE.Vector3();
+  const _deckLocalY = OBSERVATION_DECK.y + DOCK_KEEL_OFFSET;
+
+  const ride = {
+    active: false,
+    chaseCamera: true,
+    savedView: null,
+    pendingLookInit: null,
+    prevYaw: 0,
+    boardCooldown: 0,
+  };
+
+  function getAirshipYaw() {
+    _rideFwd.set(0, 0, 1).applyQuaternion(airshipGroup.quaternion);
+    return Math.atan2(_rideFwd.x, _rideFwd.z);
+  }
+
+  function localToWorld(lx, modelLocalY, lz, out) {
+    out.set(lx, modelLocalY + DOCK_KEEL_OFFSET, lz).applyQuaternion(airshipGroup.quaternion).add(airshipGroup.position);
+    return out;
+  }
+
+  function getNearestStationIndex(x, z) {
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < stationEntities.length; i++) {
+      const e = stationEntities[i];
+      const d = Math.hypot(x - e.x, z - e.z);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function getBoardingSpot(idx) {
+    const e = stationEntities[Math.max(0, Math.min(stationEntities.length - 1, idx))];
+    const x = Number.isFinite(e?.boardingX) ? e.boardingX : e.x - 11.5;
+    const z = Number.isFinite(e?.boardingZ) ? e.boardingZ : e.z;
+    const y = Number.isFinite(e?.boardingY) ? e.boardingY : e.groundY ?? -2.2;
+    const shore = Math.hypot(x - e.x, z - e.z) > 20;
+    const yaw = Math.atan2(x - e.x, z - e.z);
+    return { x, y, z, name: e.name, shore, yaw };
+  }
+
+  function currentSpeed() {
+    if (sim.mode === 'dwell') return 0;
+    return legDistance(legProfiles[sim.legIndex], sim.legTime).v;
+  }
+
+  /** 让飞艇立刻停靠到指定站（登艇时若飞艇不在站，自动进站并重置该站停靠倒计时） */
+  function dockAtStation(idx, dwellSec = DWELL) {
+    const n = stationSpecs.length;
+    const i = ((Math.round(idx) % n) + n) % n;
+    sim.mode = 'dwell';
+    sim.legIndex = i;
+    sim.dwellRemain = Math.max(DWELL, Number.isFinite(dwellSec) ? dwellSec : DWELL);
+    sim.speed = 0;
+    const cur = applyTransform(lastElapsed, 1 / 60);
+    hudState = buildHudState(cur);
+    return i;
+  }
+
+  function setRideChaseCamera(on) {
+    if (!ride.active) return false;
+    ride.chaseCamera = Boolean(on);
+    const yaw = getAirshipYaw();
+    if (ride.chaseCamera) {
+      player?.setView?.('third', { notify: false });
+      ride.pendingLookInit = { yaw: yaw - 0.55, pitch: 0.24 };
+    } else {
+      player?.setView?.('first', { notify: false });
+      ride.pendingLookInit = { yaw, pitch: 0.08 };
+    }
+    return ride.chaseCamera;
+  }
+
+  function toggleRideView() {
+    if (!ride.active) return false;
+    sound?.playUiClick?.();
+    const isTouchUi = typeof document !== 'undefined' && document.body?.classList?.contains('lz-touch-active');
+    if (setRideChaseCamera(!ride.chaseCamera)) {
+      hud?.toast?.(isTouchUi ? '已切至飞艇电影视角' : '已切至飞艇电影视角 · 按 V 切艇顶甲板视角', 2200);
+    } else {
+      hud?.toast?.(isTouchUi ? '已切至艇顶甲板第一视角' : '已切至艇顶甲板第一视角 · 按 V 切电影视角', 2200);
+    }
+    return true;
+  }
+
+  function exitRide({ teleporting = false, silent = false } = {}) {
+    if (!ride.active) return false;
+    const stIdx = sim.mode === 'dwell' ? sim.legIndex : getNearestStationIndex(airshipGroup.position.x, airshipGroup.position.z);
+    const spot = getBoardingSpot(stIdx);
+    const restoreView = ride.savedView;
+    ride.active = false;
+    ride.chaseCamera = true;
+    ride.pendingLookInit = null;
+    ride.savedView = null;
+    ride.boardCooldown = 1.2;
+
+    player?.setExternalRide?.(null);
+    if (restoreView && player?.view !== restoreView) {
+      player.setView?.(restoreView, { notify: false });
+    }
+    if (!teleporting && player) {
+      player.teleport?.(spot.x, spot.z, spot.y, {
+        exact: true,
+        silent: true,
+        keepExternalRide: false,
+        yaw: Number.isFinite(spot.yaw) ? spot.yaw : undefined,
+        pitch: 0.12,
+      });
+      if (!silent) {
+        sound?.playMonorailChime?.('door');
+        hud?.toast?.(`已下艇 · ${spot.name}${spot.shore ? '（岸边接驳点）' : ''}`, 2300);
+      }
+    }
+    return true;
+  }
+
+  function boardAtStation(idx) {
+    if (ride.active || !player) return false;
+    if (player.mode !== 'foot' || player.isExternalRiding) return false;
+    const dockedIdx = dockAtStation(idx, DWELL);
+    ride.active = true;
+    ride.chaseCamera = true;
+    ride.savedView = player.view || 'third';
+    ride.prevYaw = getAirshipYaw();
+    ride.pendingLookInit = { yaw: ride.prevYaw - 0.55, pitch: 0.24 };
+    ride.boardCooldown = 0.8;
+
+    player.setView?.('third', { notify: false });
+    player.setExternalRide?.(rideController);
+    sound?.playMonorailChime?.('door');
+    const isTouchUi = typeof document !== 'undefined' && document.body?.classList?.contains('lz-touch-active');
+    const st = stationSpecs[dockedIdx];
+    hud?.toast?.(
+      isTouchUi
+        ? `已登上飞艇 A 线 · ${st.name}（点「视角」切艇顶甲板）`
+        : `欢迎乘坐飞艇 A 线 · ${st.name}（电影视角 · 按 V 切甲板视角 · 按 F 下艇）`,
+      3200
+    );
+    return true;
+  }
+
+  function getInteractPrompt(playerPos) {
+    if (ride.active) {
+      if (sim.mode === 'dwell') {
+        const e = stationEntities[sim.legIndex];
+        const suffix = e && Math.hypot(e.boardingX - e.x, e.boardingZ - e.z) > 20 ? '（岸边）' : '';
+        return { key: 'F', label: `下艇 · ${stationNameOf(sim.legIndex)}${suffix}`, action: 'disembark' };
+      }
+      const nearIdx = getNearestStationIndex(airshipGroup.position.x, airshipGroup.position.z);
+      return { key: 'F', label: `下艇 · 就近${stationNameOf(nearIdx)}`, action: 'disembark' };
+    }
+    if (!player || !playerPos || player.mode !== 'foot' || player.isExternalRiding || player.photo) return null;
+    if (ride.boardCooldown > 0) return null;
+    for (let i = 0; i < stationEntities.length; i++) {
+      const e = stationEntities[i];
+      const gy = Number.isFinite(e.groundY) ? e.groundY : -2.2;
+      if (Math.abs((playerPos.y ?? gy) - gy) > 10) continue;
+      const dBase = Math.hypot(playerPos.x - e.x, playerPos.z - e.z);
+      const dSpot = Math.hypot(playerPos.x - e.boardingX, playerPos.z - e.boardingZ);
+      if (dBase <= 12.4 || dSpot <= 6.5) {
+        const suffix = Math.hypot(e.boardingX - e.x, e.boardingZ - e.z) > 20 ? '（岸边接驳点）' : '';
+        return { key: 'F', label: `登艇 · ${e.name}${suffix}`, action: 'board', stationIndex: i };
+      }
+    }
+    return null;
+  }
+
+  function triggerInteract(playerPos) {
+    const prompt = getInteractPrompt(playerPos);
+    if (!prompt) return false;
+    if (prompt.action === 'board') return boardAtStation(prompt.stationIndex);
+    if (prompt.action === 'disembark') return exitRide({ teleporting: false, silent: false });
+    return false;
+  }
+
+  function isRiding() {
+    return ride.active;
+  }
+
+  function getRideState() {
+    const docked = sim.mode === 'dwell';
+    const nearIdx = getNearestStationIndex(airshipGroup.position.x, airshipGroup.position.z);
+    return {
+      riding: ride.active,
+      docked,
+      stationIndex: docked ? sim.legIndex : nearIdx,
+      stationName: stationNameOf(docked ? sim.legIndex : nearIdx),
+      nearestStationIndex: nearIdx,
+      nearestStationName: stationNameOf(nearIdx),
+      chaseCamera: ride.chaseCamera,
+      speed: Number(currentSpeed().toFixed(2)),
+      altitude: Number(airshipGroup.position.y.toFixed(1)),
+    };
+  }
+
+  function getHudState() {
+    if (!ride.active) return { visible: false };
+    const n = stationSpecs.length;
+    const docked = sim.mode === 'dwell';
+    const curIdx = docked ? sim.legIndex : (sim.legIndex + 1) % n;
+    const curSt = stationSpecs[curIdx];
+    const etaSec = docked ? Math.max(0, Math.ceil(sim.dwellRemain)) : Math.max(0, Math.ceil(legProfiles[sim.legIndex].total - sim.legTime));
+    const kmh = Math.round(currentSpeed() * 3.6);
+    const badge = ride.chaseCamera ? '电影视角' : '甲板视角';
+    const stationText = docked ? `停靠 · ${stationNameOf(sim.legIndex)}` : `下一站 · ${curSt?.name || '飞艇站'}`;
+    const etaText = docked
+      ? etaSec > 0
+        ? `可下艇 · ${etaSec}s 后发车`
+        : '即将发车'
+      : `${kmh} km/h · ${etaSec}s 到站`;
+    return {
+      visible: true,
+      kind: 'airship',
+      brand: '飞艇 A 线 · 柳江画廊',
+      mode: 'riding',
+      docked,
+      badge,
+      stationText,
+      etaText,
+      scenicKey: docked ? `dock:${sim.legIndex}` : `leg:${sim.legIndex}`,
+      scenicText: curSt ? `「${curSt.name}」${curSt.viewNote || ''}` : '',
+      chaseCamera: ride.chaseCamera,
+      musicPlaying: false,
+      canFastForward: false,
+    };
+  }
+
+  const rideController = {
+    id: 'airship',
+    allowEmotes: () => false,
+    onReplaced() {
+      ride.active = false;
+      ride.chaseCamera = true;
+      ride.pendingLookInit = null;
+      ride.savedView = null;
+    },
+    onTeleport() {
+      exitRide({ teleporting: true, silent: true });
+    },
+    onKeyDown(e) {
+      if (!ride.active) return false;
+      if (e.code === 'KeyV' && !e.repeat) {
+        toggleRideView();
+        return true;
+      }
+      if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyG' || e.code === 'KeyC') {
+        return true;
+      }
+      return false;
+    },
+    update(dt, api) {
+      if (!ride.active) {
+        player?.setExternalRide?.(null);
+        return;
+      }
+      if (ride.pendingLookInit) {
+        api.setLookAngles(ride.pendingLookInit.yaw, ride.pendingLookInit.pitch);
+        ride.pendingLookInit = null;
+      }
+
+      const yaw = getAirshipYaw();
+      const dYaw = wrapAngle(yaw - ride.prevYaw);
+      if (Number.isFinite(dYaw) && Math.abs(dYaw) > 1e-5) {
+        api.addLookYawDelta(dYaw);
+        ride.prevYaw = yaw;
+      }
+
+      const cur = currentArcAndAlt();
+      api.setDrivingHint?.(cur.speed || 0);
+
+      const firstPerson = !ride.chaseCamera;
+      const bodyYaw = firstPerson ? api.camYaw : yaw;
+      localToWorld(OBSERVATION_DECK.x, OBSERVATION_DECK.y, OBSERVATION_DECK.z, _ridePos);
+      api.setPose(
+        _ridePos.x,
+        _ridePos.y,
+        _ridePos.z,
+        bodyYaw,
+        { speed: 0, grounded: true, velY: 0, turnRate: 0, crouch: 0, emote: null },
+        dt
+      );
+
+      if (api.photo) return;
+      if (ride.chaseCamera) {
+        // 电影级飞艇环绕视角：斜后上方 58m 俯瞰 44m 观景飞艇与柳江画廊
+        const pitch = THREE.MathUtils.clamp(api.camPitch, -0.32, 0.86);
+        const yawCam = api.camYaw;
+        const cp = Math.cos(pitch);
+        const dist = 58;
+        const lookY = airshipGroup.position.y + 10.5;
+        _rideLook.set(airshipGroup.position.x, lookY, airshipGroup.position.z);
+        _rideCam.set(
+          airshipGroup.position.x - Math.sin(yawCam) * cp * dist,
+          lookY + Math.sin(pitch) * dist + 3.2,
+          airshipGroup.position.z - Math.cos(yawCam) * cp * dist
+        );
+        api.applyChaseCamera(dt, _rideCam, _rideLook, 56);
+      } else {
+        // 艇顶观景甲板第一视角：站在栏杆内侧望向艇首与前方天际线
+        localToWorld(OBSERVATION_DECK.x, OBSERVATION_DECK.y + api.standingEyeHeight, OBSERVATION_DECK.z + 0.12, _rideEye);
+        api.applyFirstPersonCamera(dt, _rideEye, 68, 0);
+      }
+    },
+  };
+
   // 初始姿态（第一帧前就有正确位置）
   applyTransform(0);
 
@@ -294,6 +629,13 @@ export function createAirshipSystem({ mapCtx = null } = {}) {
     update,
     getState,
     getTimetable,
+    isRiding,
+    getRideState,
+    getHudState,
+    getInteractPrompt,
+    triggerInteract,
+    exitRide,
+    toggleRideView,
     stats: {
       totalLengthM: Math.round(totalLength),
       cycleSec: Math.round(cycleTime),

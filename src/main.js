@@ -2097,6 +2097,7 @@ async function bootstrap() {
         riverRush.abortRun?.({ mode: 'stage' });
       }
       monorail?.exitRide?.({ teleporting: true, silent: true });
+      airship?.exitRide?.({ teleporting: true, silent: true });
       maanshanScenic?.exitMode?.({ teleporting: true, silent: true });
       exitAquariumView({ silent: true });
       if (realEstate?.isTelescopeActive?.()) realEstate.exitTelescopeMode?.({ silent: true });
@@ -2331,6 +2332,7 @@ async function bootstrap() {
     }
     apt?.setLandlordPresent?.(false);
     monorail?.exitRide?.({ teleporting: true, silent: true });
+    airship?.exitRide?.({ teleporting: true, silent: true });
     maanshanScenic?.exitMode?.({ teleporting: true, silent: true });
     exitAquariumView({ silent: true });
     if (realEstate?.isTelescopeActive?.()) realEstate.exitTelescopeMode?.({ silent: true });
@@ -2804,7 +2806,7 @@ async function bootstrap() {
   registerLateStaticShadows(monorail.group, true);
 
   // 7c-2. 飞艇 A 线「城中·柳江画廊环线」：观景飞艇 + 4 座系留塔环形浮台（窑埠·工博 / 文庙·马鞍山 / 青云·西来 / 东堤·壶东），按时刻表环线运行
-  airship = createAirshipSystem({ mapCtx, materials: engine.materials });
+  airship = createAirshipSystem({ mapCtx, materials: engine.materials, player, hud: hudProxy, sound });
   engine.addLayer('AirshipLayer', airship.group);
   registerLateStaticShadows(airship.group, true);
   obstacleGrid.addStaticLayer?.(airship.stations);
@@ -4228,6 +4230,15 @@ async function bootstrap() {
       riverRush?.getState?.().phase === 'idle';
 
     if (idleOutdoor) {
+      const airPrompt = airship?.getInteractPrompt?.(player.position);
+      if (airPrompt) {
+        return {
+          id: 'airship',
+          ...airPrompt,
+          key: airPrompt.key || 'F',
+          execute: () => Boolean(airship?.triggerInteract?.(player.position)),
+        };
+      }
       if (opsManager.isFeatureEnabled('monorail')) {
         const mrPrompt = monorail?.getInteractPrompt?.(player.position);
         if (mrPrompt) {
@@ -6165,7 +6176,7 @@ async function bootstrap() {
   });
   opsMpRef = multiplayer;
   function canRunTrades() {
-    return player.enabled && !titleStage.isActive && !directorStudio?.isDroneActive && !monorail?.isRiding?.() &&
+    return player.enabled && !titleStage.isActive && !directorStudio?.isDroneActive && !monorail?.isRiding?.() && !airship?.isRiding?.() &&
       !remoteRide?.isRidingAsPassenger?.() && !maanshanScenic?.isActive?.() && !missionManager?.getActiveMission?.() &&
       !riverRush?.isActive?.() && !player.photo;
   }
@@ -7056,6 +7067,7 @@ async function bootstrap() {
       return openNext;
     },
     onToggleView: () => {
+      if (airship?.isRiding?.()) return Boolean(airship.toggleRideView?.());
       if (player.isViewLocked) return false;
       player.setView(player.view === 'first' ? 'third' : 'first');
       return true;
@@ -7087,7 +7099,18 @@ async function bootstrap() {
     },
     getAirshipState: () => airship?.getState?.() || null,
     getAirshipTimetable: () => airship?.getTimetable?.() || null,
+    getAirshipRideState: () => airship?.getRideState?.() || null,
     getMonorailState: () => {
+      if (airship?.isRiding?.()) {
+        const arRide = airship.getRideState?.() || null;
+        return {
+          riding: true,
+          docked: Boolean(arRide?.docked),
+          airship: true,
+          seatAction: '下艇',
+          exit: () => Boolean(airship.triggerInteract?.(player.position)),
+        };
+      }
       const mrHud = monorail?.getHudState?.() || null;
       const mrSt = monorail?.getState?.() || null;
       const riding = Boolean(
@@ -7541,6 +7564,7 @@ async function bootstrap() {
         indoorManager?.isIndoors?.() ||
         watercraft?.isRiding?.() ||
         monorail?.isRiding?.() ||
+        airship?.isRiding?.() ||
         aerialDrone?.isActive?.() ||
         fishing?.isActive?.() ||
         ringToss?.isActive?.() ||
@@ -8449,7 +8473,7 @@ async function bootstrap() {
 
     {
       const _tObs = _prof ? performance.now() : 0;
-      const ridingRailOrShuttle = Boolean(monorail?.isRiding?.() || luobozhouSunsetBar?.isRidingShuttle?.());
+      const ridingRailOrShuttle = Boolean(monorail?.isRiding?.() || airship?.isRiding?.() || luobozhouSunsetBar?.isRidingShuttle?.());
       const ridingWatercraft = Boolean(watercraft?.isRiding?.());
       const highSpeedDriving =
         player.enabled && (player.mode === 'drive' || player.mode === 'ride') && player.speed > 6;
@@ -8611,7 +8635,7 @@ async function bootstrap() {
     _trafficOpts.cameraPos = engine.camera.position;
     _trafficOpts.playerPos = player.enabled ? player.position : null;
     _trafficOpts.playerVehiclePos = playerVehiclePos;
-    _trafficOpts.onFoot = player.enabled && player.mode === 'foot' && !curIndoors && !monorail?.isRiding?.();
+    _trafficOpts.onFoot = player.enabled && player.mode === 'foot' && !curIndoors && !monorail?.isRiding?.() && !airship?.isRiding?.();
     _trafficOpts.isClayMode = isClayMode;
     livingDistricts.update(engine.camera.position,perfManager.getTier()==='mobile');
     _trafficOpts.hour = worldClock.getTimeHours();

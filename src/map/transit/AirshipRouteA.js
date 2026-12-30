@@ -52,6 +52,8 @@ export const AIRSHIP_ROUTE_A = Object.freeze({
       groundY: -2.2,
       mastHeight: 122.2,
       waypointIndex: 0,
+      // 登艇/下艇落点（站基座外 11.5m 地面，避开基座石台与塔身碰撞体）
+      boarding: { x: 1028.5, z: -770 },
       interchange: { name: '云轨 窑埠·工博站', x: 995, z: -725, walkM: 64 },
       viewNote: '窑埠古镇龙城阁 / 工业博物馆红砖厂房 / 蟠龙山双塔',
     },
@@ -64,6 +66,7 @@ export const AIRSHIP_ROUTE_A = Object.freeze({
       groundY: -2.2,
       mastHeight: 122.2,
       waypointIndex: 5,
+      boarding: { x: 548.5, z: 560 },
       interchange: { name: '云轨 文庙·马鞍山站', x: 494, z: 526, walkM: 75 },
       viewNote: '柳州文庙金顶 / 马鞍山 171m 峰 / 文惠双红拱 / 音乐喷泉',
     },
@@ -76,6 +79,7 @@ export const AIRSHIP_ROUTE_A = Object.freeze({
       groundY: -2.2,
       mastHeight: 122.2,
       waypointIndex: 15,
+      boarding: { x: -1148.9, z: 227 },
       interchange: { name: '云轨 青云·西来站', x: -948, z: 235, walkM: 212 },
       viewNote: '青云老街烟火 / 西来寺滨江 / 红光悬索桥 / 城中天际线',
     },
@@ -88,6 +92,8 @@ export const AIRSHIP_ROUTE_A = Object.freeze({
       groundY: -2.2,
       mastHeight: 122.2,
       waypointIndex: 26,
+      // S3 系留塔位于东堤亲水岸线外约 50m 江面：登艇/下艇落点设在最近岸线（站东 53.5m 岸边）
+      boarding: { x: 693.5, z: -2070 },
       interchange: { name: '云轨 东堤·壶东站', x: 668, z: -2065, walkM: 28 },
       viewNote: '东堤亲水步道 / 壶东五跨连拱 / 金沙角江湾 / 白沙塔远景',
     },

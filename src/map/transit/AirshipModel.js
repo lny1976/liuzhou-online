@@ -19,6 +19,9 @@ const METAL = 0xb7c0c8;
 const DARK = 0x4a515a;
 const GONDOLA = 0xf3ede1;
 const GLASS = 0x6fa6c4;
+const DECK = 0xe9e0ce;
+
+export const OBSERVATION_DECK = Object.freeze({ x: 0, y: 6.48, z: -0.1 });
 
 const ENV_R = 6.2;
 const ENV_HALF_LEN = 22;
@@ -92,6 +95,23 @@ export function createAirshipModel() {
   // 吊索 4 根
   for (const x of [-1.3, 1.3]) {
     for (const z of [-4.8, 6.4]) add(new THREE.BoxGeometry(0.45, 5.2, 0.55), DARK, [x, -6.6, z]);
+  }
+
+  // ---------- 3b. 艇顶露天观景甲板（乘坐飞艇时的站立位：米白甲板 + 暖金栏杆 + 朱红舱口） ----------
+  add(new THREE.BoxGeometry(3.8, 0.24, 6.8), DECK, [0, 6.36, -0.1]);
+  add(new THREE.BoxGeometry(1.65, 0.42, 1.25), ACCENT, [0, 6.66, 2.35]);
+  add(new THREE.BoxGeometry(1.78, 0.1, 1.38), GOLD, [0, 6.92, 2.35]);
+  // 四周暖金栏杆（立柱 + 上下横杆，留出登艇安全感轮廓）
+  for (const sx of [-1.78, 1.78]) {
+    for (const z of [-3.32, -0.1, 3.12]) {
+      add(new THREE.BoxGeometry(0.14, 1.02, 0.14), GOLD, [sx, 6.99, z]);
+    }
+    add(new THREE.BoxGeometry(0.12, 0.12, 6.62), GOLD, [sx, 7.48, -0.1]);
+    add(new THREE.BoxGeometry(0.09, 0.09, 6.62), GOLD, [sx, 7.02, -0.1]);
+  }
+  for (const z of [-3.32, 3.12]) {
+    add(new THREE.BoxGeometry(3.7, 0.12, 0.12), GOLD, [0, 7.48, z]);
+    add(new THREE.BoxGeometry(3.7, 0.09, 0.09), GOLD, [0, 7.02, z]);
   }
 
   // ---------- 4. 发动机舱 + 挂架 ----------

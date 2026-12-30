@@ -24,7 +24,7 @@ const METAL = 0xb7c0c8;
 const RING_RADIUS = 12.0; // 环形浮台半径（外径 24m，加管径后 26.6m）
 const DECK_RADIUS = 13.2;
 
-export function createAirshipStations(route = AIRSHIP_ROUTE_A) {
+export function createAirshipStations(route = AIRSHIP_ROUTE_A, mapCtx = null) {
   const group = new THREE.Group();
   group.name = 'AirshipStations';
 
@@ -112,6 +112,19 @@ export function createAirshipStations(route = AIRSHIP_ROUTE_A) {
       add(new THREE.CylinderGeometry(0.28, 0.36, 1.5, 6), GOLD, [Math.sin(ang) * r, dockAlt + 0.55, Math.cos(ang) * r]);
     }
 
+    // 7) 地面登艇接驳点（金色落客环 + 朱红登艇站牌）：S0–S2 在系留塔基座外 11.5m 地面，S3 在最近岸线
+    const boardingAbsX = Number.isFinite(st.boarding?.x) ? st.boarding.x : gx - 11.5;
+    const boardingAbsZ = Number.isFinite(st.boarding?.z) ? st.boarding.z : gz;
+    const bx = boardingAbsX - gx;
+    const bz = boardingAbsZ - gz;
+    const boardingY =
+      typeof mapCtx?.sampleHeight === 'function' ? mapCtx.sampleHeight(boardingAbsX, boardingAbsZ) : groundY;
+    add(new THREE.TorusGeometry(1.4, 0.14, 5, 18), GOLD, [bx, boardingY + 0.14, bz], [Math.PI / 2, 0, 0]);
+    add(new THREE.TorusGeometry(1.4, 0.06, 4, 18), ACCENT, [bx, boardingY + 0.28, bz], [Math.PI / 2, 0, 0]);
+    add(new THREE.CylinderGeometry(0.1, 0.14, 2.8, 6), ACCENT_DARK, [bx + 1.65, boardingY + 1.4, bz]);
+    add(new THREE.BoxGeometry(0.96, 0.62, 0.1), ACCENT, [bx + 1.65, boardingY + 2.72, bz]);
+    add(new THREE.BoxGeometry(0.52, 0.2, 0.12), GOLD, [bx + 1.65, boardingY + 2.72, bz]);
+
     const merged = mergeWithVertexColors(entries, { name: `AirshipStation_${idx}_${st.id}_Structure` });
     for (const e of entries) e.geo.dispose();
     const structureMesh = new THREE.Mesh(merged, structureMat);
@@ -161,7 +174,11 @@ export function createAirshipStations(route = AIRSHIP_ROUTE_A) {
       name: st.name,
       x: gx,
       z: gz,
+      groundY,
       dockAlt,
+      boardingX: boardingAbsX,
+      boardingZ: boardingAbsZ,
+      boardingY,
       group: stGroup,
       structureMesh,
       ringGlow,
