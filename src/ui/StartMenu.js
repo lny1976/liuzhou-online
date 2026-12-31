@@ -374,15 +374,66 @@ const CSS = `
   box-shadow:0 2px 6px rgba(20,24,31,.25);
 }
 .ts-about-p{margin:0;font-size:13px;line-height:1.72;color:#374151;font-weight:500}
+.ts-about-drawer .ts-drawer-body{flex:1 1 auto;min-height:0;gap:8px}
+.ts-about-drawer .ts-drawer-body > *{flex:none}
+.ts-about-drawer{max-height:78vh}
+.ts-about-hero{
+  position:relative;overflow:hidden;padding:11px 13px 10px;border-radius:12px;
+  background:linear-gradient(135deg,#14181f 0%,#232a36 100%);
+  border:2px solid #14181f;color:#f7f9f6;
+  box-shadow:4px 4px 0 rgba(20,24,31,.16);
+}
+.ts-about-hero::after{
+  content:"A";position:absolute;right:-4px;bottom:-30px;
+  font:900 112px/1 var(--font-display);font-style:italic;color:rgba(204,247,58,.10);
+  pointer-events:none;
+}
+.ts-about-kicker{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:99px;
+  background:#ccf73a;color:#14181f;font-size:10px;font-weight:900;letter-spacing:.08em;
+}
+.ts-about-kicker em{font-style:normal;letter-spacing:.12em}
+.ts-about-creator-row{display:flex;align-items:center;gap:12px;margin-top:9px;position:relative;z-index:1}
+.ts-about-avatar{
+  flex:none;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;
+  background:#ccf73a;color:#14181f;border:2px solid #f7f9f6;
+  font:900 25px/1 var(--font-display);font-style:italic;
+  box-shadow:0 0 0 2px #14181f;
+}
+.ts-about-creator small{display:block;font-size:9.5px;font-weight:800;letter-spacing:.14em;color:#a7b1bf}
+.ts-about-creator h4{margin:1px 0 3px;font:900 24px/1.05 var(--font-display);font-style:italic;letter-spacing:.02em;color:#fff}
+.ts-about-links{display:flex;flex-wrap:wrap;gap:5px}
+.ts-about-links a{
+  display:inline-flex;align-items:center;padding:2px 7px;border-radius:6px;
+  border:1px solid rgba(204,247,58,.42);color:#ccf73a;background:rgba(204,247,58,.06);
+  font-size:9.5px;line-height:1.3;font-weight:800;text-decoration:none;word-break:break-all;
+}
+.ts-about-links a:hover{background:rgba(204,247,58,.16);text-decoration:none}
+.ts-about-hero p{position:relative;z-index:1;margin:9px 0 0;font-size:12px;line-height:1.62;color:#d5dce6;font-weight:500}
+.ts-about-block{padding:9px 12px;border-radius:10px;background:#ffffff;border:1.5px solid #dbe2ea}
+.ts-about-block-hd{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+.ts-about-block-hd small{font-size:9.5px;font-weight:900;letter-spacing:.12em;color:#677384}
+.ts-about-block-hd b{font-size:13.5px;font-weight:900;color:#14181f}
+.ts-about-block p{margin:0;font-size:11.5px;line-height:1.62;color:#4b5563;font-weight:500}
+.ts-about-block p+p{margin-top:3px}
+.ts-about-block strong{color:#14181f;font-weight:900}
+.ts-about-block a{color:#0f766e;font-weight:800;text-decoration:none}
+.ts-about-block a:hover{text-decoration:underline}
 .ts-about-meta{
-  display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px;
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:0;
 }
 .ts-about-card{
-  padding:10px 12px;border-radius:10px;background:#ffffff;
+  padding:8px 11px;border-radius:10px;background:#ffffff;
   border:1.5px solid #dbe2ea;
 }
 .ts-about-card small{display:block;font-size:10px;font-weight:800;color:#677384;letter-spacing:.1em}
-.ts-about-card b{display:block;margin-top:3px;font-size:13px;font-weight:800;color:#14181f}
+.ts-about-card b{display:block;margin-top:2px;font-size:13px;font-weight:800;color:#14181f}
+.ts-about-card span{display:block;margin-top:1px;font-size:10px;font-weight:600;color:#677384}
+.ts-about-license{
+  margin:0;padding:8px 11px;border-radius:10px;background:#f4f6f9;
+  border:1.5px dashed #cbd5e1;font-size:11px;line-height:1.56;color:#4b5563;font-weight:500;
+}
+.ts-about-foot{padding-top:1px;text-align:center;font-size:9.5px;font-weight:700;letter-spacing:.04em;color:#8a94a3}
 
 /* 底部清爽悬浮坐标栏 */
 .ts-foot{
@@ -565,19 +616,38 @@ export function createStartMenu({
       </div>
     </aside>
 
-    <aside class="ts-drawer" data-drawer="about" hidden>
+    <aside class="ts-drawer ts-about-drawer" data-drawer="about" hidden>
       <div class="ts-drawer-hd">
-        <div><h3>关于网上柳州</h3><small>LIUZHOU 3D SANDBOX</small></div>
+        <div><h3>关于网上柳州</h3><small>COPYRIGHT &amp; CREDITS</small></div>
         <button type="button" class="ts-close" data-close-drawer title="关闭">×</button>
       </div>
       <div class="ts-drawer-body">
-        <p class="ts-about-p">《网上柳州》是一座基于柳州实测地理数据构建的 3D 城邦自由漫游沙盒，囊括百里柳江九座跨江大桥、风情港音乐喷泉、窑埠古镇、东门城楼、五星步行街与马鞍山观景台等核心地标；支持步行、柳快送电动车与中国左舵 Toyota Trueno AE86 跑车自由切换，配备 L 键跳灯、X 键双闪警示灯（车内/车外停靠均可开关）与下车保持启动亮灯状态，方便随时车外合影拍摄。</p>
-        <div class="ts-about-meta">
-          <div class="ts-about-card"><small>COORDINATES</small><b>24.32° N · 109.41° E</b></div>
-          <div class="ts-about-card"><small>LANDMARKS</small><b>9 大核心地标 · 9 座跨江桥</b></div>
-          <div class="ts-about-card"><small>VEHICLES</small><b>左舵 AE86 跑车 · 柳快送电车</b></div>
-          <div class="ts-about-card"><small>LIGHTS &amp; CO-OP</small><b>L 跳灯 · X 双闪 · 下车保灯合影</b></div>
+        <div class="ts-about-hero">
+          <span class="ts-about-kicker">二创版本 <em>· FAN REMAKE</em></span>
+          <div class="ts-about-creator-row">
+            <div class="ts-about-avatar" aria-hidden="true">A</div>
+            <div class="ts-about-creator">
+              <small>本作二创者 / REMAKE BY</small>
+              <h4>Aixboke</h4>
+              <div class="ts-about-links">
+                <a href="https://github.com/lny1976/liuzhou-online" target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
+                <a href="https://lzol.go.altare.global/" target="_blank" rel="noopener noreferrer">在线主页 lzol.go.altare.global ↗</a>
+              </div>
+            </div>
+          </div>
+          <p>在原作者 MIT 开源版本基础上，新增东方明珠塔、地图南扩、飞艇 A 线与乘坐飞艇等玩法。</p>
         </div>
+        <section class="ts-about-block" aria-label="原创作者与版权">
+          <div class="ts-about-block-hd"><small>ORIGINAL WORK</small><b>原创作者与版权</b></div>
+          <p>原创作者：<strong>阿雄爱折腾（谢雄）</strong> · <a href="https://github.com/tiancaixiexiong1997" target="_blank" rel="noopener noreferrer">@tiancaixiexiong1997</a></p>
+          <p>原项目代码、玩法设计与美术版权归原作者所有。</p>
+        </section>
+        <div class="ts-about-meta">
+          <div class="ts-about-card"><small>LICENSE</small><b>MIT License</b><span>须保留原作者版权声明</span></div>
+          <div class="ts-about-card"><small>REMAKE BY</small><b>Aixboke</b><span>二创维护 · @lny1976</span></div>
+        </div>
+        <p class="ts-about-license">本作依据 MIT 协议开源：可自由使用、修改、二次开发与商用，但须保留原作者版权声明。原创版权归阿雄爱折腾（谢雄），二创由 Aixboke 维护。</p>
+        <div class="ts-about-foot">© 2026 网上柳州 · Original by 阿雄爱折腾 · Remake by Aixboke</div>
       </div>
     </aside>
 
