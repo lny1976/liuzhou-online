@@ -17,6 +17,7 @@ import {
   installViewportSyncGuard, setLoadingProgress, createBootProgress, showBootErrorRecovery, yieldToPaint,
 } from './engine/BootProgress.js';
 import { createFirstFrameUpload } from './engine/FirstFrameUpload.js';
+import { uploadAndReleaseStaticCpuBuffers } from './engine/EarlyGpuRelease.js';
 import { createResidentIdentity } from './ui/ResidentIdentity.js';
 import { inLiudong, underLiudongRoof, byStop, PORT_LANDING, PORT_STOP, LD_STOP, LD_ARRIVAL } from './map/landmarks/liudong/LiudongPlan.js';
 import { apartmentExitPose, starterBikePad } from './game/ApartmentArrival.js';
@@ -353,6 +354,20 @@ async function bootstrap() {
   }
   const bootQualityTier = engine.getQualityTier?.() || initialQuality;
   const bootMobileLite = bootQualityTier === 'mobile';
+  // 手机轻量档：重图层完成装配后立刻把静态几何上传 GPU 并释放 CPU TypedArray，避免 76% 阶段
+  // 同时驻留地形/路网/建筑/地标/功能区的整套 CPU 缓冲导致 WebView 的 ArrayBuffer 分配失败。
+  const earlyReleaseMobileLayer = (label, root, mode = 'attrsOnly', quantizeNormals = false) => {
+    if (!bootMobileLite || !root) return null;
+    try {
+      if (quantizeNormals && typeof engine.quantizeStaticNormalsToInt8 === 'function') {
+        engine.quantizeStaticNormalsToInt8(root);
+      }
+      return uploadAndReleaseStaticCpuBuffers(engine, root, { mode, label });
+    } catch (err) {
+      console.warn('[网上柳州] 移动端提前释放几何跳过:', label, err?.message || err);
+      return null;
+    }
+  };
   // 桌面在交付控制权前装好会造成长帧的地标和校园，触屏轻量档仍按距离装配。
   const shouldDeferOuterWorld = bootMobileLite && !urlNoBake && !urlUnlockAll;
   bootProgress.setEngine(engine);
@@ -424,61 +439,79 @@ async function bootstrap() {
   ]);
   /* @lz-batch-end:boot-world */
   /* @lz-batch-start:boot-gameplay */
-  const loadBootGameplay = () => Promise.all([
-    import('./player/PlayerController.js'),
-    import('./player/StreetAvatar.js'),
-    import('./player/VehicleRegistry.js'),
-    import('./ui/EmoteWheel.js'),
-    import('./ui/GameHUD.js'),
-    import('./engine/TitleStage.js'),
-    import('./npc/NpcSystem.js'),
-    import('./map/navigation/RoadNavSystem.js'),
-    import('./game/IndoorZoneManager.js'),
-    import('./game/MissionManager.js'),
-    import('./game/StreetPropsSystem.js'),
-    import('./game/RiverRushCourse.js'),
-    import('./game/MaanshanScenicExperience.js'),
-    import('./game/LiujiangFishingSystem.js'),
-    import('./game/StreetSpeedTraps.js'),
-    import('./game/NightMarketRingToss.js'),
-    import('./game/StreetBoardGames.js'),
-    import('./game/Basketball3DGame.js'),
-    import('./game/arcade/ArcadeHall.js'),
-    import('./game/Day1Director.js'),
-    import('./game/otherworld/LiujiangSpiritWhale.js'),
-    import('./game/otherworld/SkyStarRailLayer.js'),
-    import('./game/otherworld/OtherworldSkyLanterns.js'),
-    import('./game/otherworld/FengqingAntiGravityColumn.js'),
-    import('./game/OtherworldDirector.js'),
-    import('./game/CityLivingTraffic.js'),
-    import('./game/CityPulseEngine.js'),
-    import('./game/StreetStallBusiness.js'),
-    import('./map/transit/index.js'),
-    import('./map/schools/index.js'),
-    import('./map/landmarks/LiuzhouMixC.js'),
-    import('./map/landmarks/LiuZongyuanStatue.js'),
-    import('./map/landmarks/OrientalPearlTower.js'),
-    import('./net/MultiplayerClient.js'),
-    import('./net/RemotePlayerManager.js'),
-    import('./net/NetSyncFlags.js'),
-    import('./net/RemoteRideController.js'),
-    import('./ui/MultiplayerHUD.js'),
-    import('./game/CityAdScreenManager.js'),
-    import('./game/O2OMerchantSystem.js'),
-    import('./game/FireworkShowDirector.js'),
-    import('./ui/FireworkShowHUD.js'),
-    import('./game/CitySpectacleService.js'),
-    import('./game/RealEstateSystem.js'),
-    import('./player/CompanionPetSystem.js'),
-    import('./game/AerialDroneSystem.js'),
-    import('./game/WatercraftSystem.js'),
-    import('./game/VenueProtectionZones.js'),
-    import('./game/VenueKeepClearMarkings.js'),
-    import('./player/TouchControls.js'),
-    import('./map/landmarks/luobozhou-sunset-bar/index.js'),
-    import('./game/BarExperienceSystem.js'),
-    import('./map/billiards/PoolClubs.js'),
-  ]);
+  const loadBootGameplay = async () => {
+    // 手机轻量档下把 53 个玩法模块分批并行加载，每批之间让出主线程，
+    // 避免在 92%「准备角色与出生点」处一次性同步求值全部模块造成安卓判定「应用无响应」。
+    const batches = [
+    [
+      import('./player/PlayerController.js'),
+      import('./player/StreetAvatar.js'),
+      import('./player/VehicleRegistry.js'),
+      import('./ui/EmoteWheel.js'),
+      import('./ui/GameHUD.js'),
+      import('./engine/TitleStage.js'),
+      import('./npc/NpcSystem.js'),
+      import('./map/navigation/RoadNavSystem.js'),
+      import('./game/IndoorZoneManager.js'),
+      import('./game/MissionManager.js'),
+      import('./game/StreetPropsSystem.js'),
+      import('./game/RiverRushCourse.js'),
+      import('./game/MaanshanScenicExperience.js'),
+      import('./game/LiujiangFishingSystem.js'),
+    ],
+    [
+      import('./game/StreetSpeedTraps.js'),
+      import('./game/NightMarketRingToss.js'),
+      import('./game/StreetBoardGames.js'),
+      import('./game/Basketball3DGame.js'),
+      import('./game/arcade/ArcadeHall.js'),
+      import('./game/Day1Director.js'),
+      import('./game/otherworld/LiujiangSpiritWhale.js'),
+      import('./game/otherworld/SkyStarRailLayer.js'),
+      import('./game/otherworld/OtherworldSkyLanterns.js'),
+      import('./game/otherworld/FengqingAntiGravityColumn.js'),
+      import('./game/OtherworldDirector.js'),
+      import('./game/CityLivingTraffic.js'),
+      import('./game/CityPulseEngine.js'),
+      import('./game/StreetStallBusiness.js'),
+    ],
+    [
+      import('./map/transit/index.js'),
+      import('./map/schools/index.js'),
+      import('./map/landmarks/LiuzhouMixC.js'),
+      import('./map/landmarks/LiuZongyuanStatue.js'),
+      import('./map/landmarks/OrientalPearlTower.js'),
+      import('./net/MultiplayerClient.js'),
+      import('./net/RemotePlayerManager.js'),
+      import('./net/NetSyncFlags.js'),
+      import('./net/RemoteRideController.js'),
+      import('./ui/MultiplayerHUD.js'),
+      import('./game/CityAdScreenManager.js'),
+      import('./game/O2OMerchantSystem.js'),
+      import('./game/FireworkShowDirector.js'),
+      import('./ui/FireworkShowHUD.js'),
+    ],
+    [
+      import('./game/CitySpectacleService.js'),
+      import('./game/RealEstateSystem.js'),
+      import('./player/CompanionPetSystem.js'),
+      import('./game/AerialDroneSystem.js'),
+      import('./game/WatercraftSystem.js'),
+      import('./game/VenueProtectionZones.js'),
+      import('./game/VenueKeepClearMarkings.js'),
+      import('./player/TouchControls.js'),
+      import('./map/landmarks/luobozhou-sunset-bar/index.js'),
+      import('./game/BarExperienceSystem.js'),
+      import('./map/billiards/PoolClubs.js'),
+    ],
+    ];
+    const out = [];
+    for (const batch of batches) {
+      out.push(...(await Promise.all(batch)));
+      await yieldIfNeeded();
+    }
+    return out;
+  };
   /* @lz-batch-end:boot-gameplay */
   const [res, roadMods] = await Promise.all([earlyGeometryFetch, roadModules]);
   if (!res.ok) {
@@ -567,6 +600,7 @@ async function bootstrap() {
   await progressStep(27, '生成柳江地形与水面…');
   const terrainAndRiver = createTerrainAndRiverLayer(geometryData, mapCtx, engine.materials);
   engine.addLayer('TerrainAndRiverLayer', terrainAndRiver);
+  earlyReleaseMobileLayer('terrain', terrainAndRiver, 'attrsOnly', true);
 
   await progressStep(30, '生成全城路网…');
   const INITIAL_SPAWN_FOCUS = { x: -470, z: 452 };
@@ -808,10 +842,12 @@ async function bootstrap() {
   }
   const roadStreamer = roadNetwork.userData?.roadStreamer || null;
   engine.addLayer('RoadNetworkLayer', roadNetwork);
+  earlyReleaseMobileLayer('road', roadNetwork, 'attrsOnly', true);
 
   await progressStep(49, '生成高架与立交…');
   viaductAndCreekBridges ??= await buildViaducts(roadNetwork.userData.roadShared);
   engine.addLayer('ViaductAndCreekBridgeLayer', viaductAndCreekBridges);
+  earlyReleaseMobileLayer('viaduct', viaductAndCreekBridges, 'attrsOnly', true);
 
   await progressStep(52, '生成全城建筑群…');
   let buildingStreamer = null;
@@ -869,12 +905,14 @@ async function bootstrap() {
     );
   }
   engine.addLayer('ProceduralBuildingsLayer', proceduralBuildings);
+  if (!proceduralBuildings.userData?.isBakedStreaming) earlyReleaseMobileLayer('proceduralBuildings', proceduralBuildings, 'fullStatic', true);
   prepareShophouses(geometryData, mapCtx);
 
   // 3. 百里柳江 9 座跨江大桥 + 9 大核心精雕地标（含风情港 GPU 粒子音乐喷泉）
   await progressStep(62, '装配百里柳江跨江大桥…');
   crossRiverBridges ??= buildBridges(roadNetwork.userData.roadShared);
   engine.addLayer('CrossRiverBridgesLayer', crossRiverBridges);
+  earlyReleaseMobileLayer('crossRiverBridges', crossRiverBridges, 'attrsOnly', true);
 
   await progressStep(64, '装配核心地标…');
   const landmarksLayer = new THREE.Group();
@@ -1064,6 +1102,12 @@ async function bootstrap() {
     for (const group of [landmarksLayer, viaductAndCreekBridges, crossRiverBridges, terrainAndRiver]) {
       engine.quantizeStaticNormalsToInt8(group);
     }
+  } else {
+    // 移动轻量档：合批完成后同样量化地标/功能区法线，并立刻上传释放视觉属性（position/index 留给碰撞与障碍网格）。
+    engine.quantizeStaticNormalsToInt8(landmarksLayer);
+    engine.quantizeStaticNormalsToInt8(urbanDistricts);
+    earlyReleaseMobileLayer('landmarks', landmarksLayer, 'attrsOnly', false);
+    earlyReleaseMobileLayer('urban', urbanDistricts, 'attrsOnly', false);
   }
 
   await progressStep(84, '构建流式街景系统…');
@@ -1498,6 +1542,16 @@ async function bootstrap() {
     }
   });
 
+  // 手机轻量档：萝卜洲落日俱乐部景观提前分段装配（每段主动让出主线程），
+  // 原来在 92% 处一次性同步构建约 2~3 秒（平板上更长），会卡住进度并被安卓判为「应用无响应」。
+  if (bootMobileLite && !sunsetScenery) {
+    setLoadingProgress(89, '装配萝卜洲落日俱乐部…');
+    await yieldIfNeeded(0);
+    const { prepareSunsetBarSceneryAsync } = await import('./map/landmarks/luobozhou-sunset-bar/index.js');
+    sunsetScenery = await prepareSunsetBarSceneryAsync(engine.materials, () => yieldIfNeeded(0));
+    await yieldIfNeeded(0);
+  }
+
   // 7b. 玩家：全城碰撞 + 第三人称街头角色（默认进入；V 切换自由镜头）
   await progressStep(90, '构建全城碰撞系统…');
   const collision = createWorldCollision({
@@ -1517,6 +1571,7 @@ async function bootstrap() {
     deferLandmarks:shouldDeferOuterWorld,
   });
   livingDistricts.update(engine.camera.position,bootMobileLite);
+  earlyReleaseMobileLayer('livingDistricts', livingDistricts.city, 'attrsOnly', false);
   const groveDetail = createGroveDetail();
   for (const layer of [landmarksLayer, bauhiniaLayer, urbanDistricts]) groveDetail.add(layer);
   engine.registerDetailFilter(groveDetail);
@@ -1689,6 +1744,7 @@ async function bootstrap() {
     : previewVenue === 'fishing' ? { ...(await import('./game/fishing/FishingPlan.js')).FISHING_CLUB_INFO.entrancePos }
     : null;
   const spawnPt = islandPreview?.spawn ?? venueStart ?? collision.getSafeSpawnPoint(-470, 452);
+  if (bootMobileLite) await yieldIfNeeded();
   const player = createPlayer({
     sampleBelt: sampleWuxingBelt,
     engine,
@@ -1714,6 +1770,7 @@ async function bootstrap() {
 
   // 全城活体车流（五菱宏光 Mini EV / 柳州青白出租车 / 电动公交 / 电驴骑手）+ 百里柳江水上公交与夜游画舫
   const initialTrafficTier = perfManager?.getQuality?.() || bootQualityTier;
+  if (bootMobileLite) await yieldIfNeeded();
   livingTraffic = createCityLivingTraffic({
     crosswalkIndex: roadNetwork.userData.roadShared?.crosswalkIndex,
     geometryData,
@@ -2411,6 +2468,8 @@ async function bootstrap() {
     }
   });
 
+  // 手机轻量档：装配间隙让出主线程，避免安卓把长时间同步构建判为「无响应」
+  if (bootMobileLite) await yieldIfNeeded();
   const roadNav = createRoadNavSystem({
     scene: engine.scene,
     geometryData,
@@ -2418,6 +2477,8 @@ async function bootstrap() {
     collision,
   });
 
+  // 手机轻量档：装配间隙让出主线程，避免安卓把长时间同步构建判为「无响应」
+  if (bootMobileLite) await yieldIfNeeded();
   npcSystem = createNpcSystem({
     scene: engine.scene,
     materials: engine.materials,
@@ -2502,6 +2563,7 @@ async function bootstrap() {
   engine.scene.add(luobozhouSunsetBar.group);
   luobozhouSunsetBar.setTimeOfDay(engine.getTimeOfDay());
   luobozhouSunsetBar.setClayMode(engine.materials.mode === 'clay');
+  earlyReleaseMobileLayer('luobozhouSunsetBar', luobozhouSunsetBar.group, 'attrsOnly', true);
   player.setPoolSwimSampler?.((wx, wz, refY) => luobozhouSunsetBar?.samplePoolSwimWorld?.(wx, wz, refY) || null);
   player.setPoolSwimRippleHandler?.((pos, waterY, speed, isSprinting, splash, dt) =>
     luobozhouSunsetBar?.updateSwimRippleWorld?.('local', pos, waterY, speed, isSprinting, splash, dt)
@@ -2513,6 +2575,8 @@ async function bootstrap() {
   let fwWantsOtherworldPrev = false;
   let fwHudTimer = 0;
   let fwLastHudKey = '';
+  // 手机轻量档：装配间隙让出主线程，避免安卓把长时间同步构建判为「无响应」
+  if (bootMobileLite) await yieldIfNeeded();
   const streetProps = createStreetPropsSystem({
     scene: engine.scene,
     player,
@@ -2527,6 +2591,8 @@ async function bootstrap() {
   });
 
   // 7h. 全城地名/同频热点轻量本地引擎（前置初始化，供全玩法收益倍率、摆摊与生活指南复用）
+  // 手机轻量档：装配间隙让出主线程，避免安卓把长时间同步构建判为「无响应」
+  if (bootMobileLite) await yieldIfNeeded();
   cityPulse = createCityPulseEngine({
     progressStore,
     worldClock,
@@ -2700,6 +2766,8 @@ async function bootstrap() {
   }
   // 7c. 「龙城云轨」1号环线（8.5km 跨座式高架单轨 + 8 座观光站 + 5 列 3 编组全景列车 + 无缝乘车状态机）
   await progressStep(93, '装配龙城云轨与校园…');
+  // 手机轻量档：装配间隙让出主线程，避免安卓把长时间同步构建判为「无响应」
+  if (bootMobileLite) await yieldIfNeeded();
   monorail = createSkyMonorailSystem({
     mapCtx,
     roadShared: roadNetwork.userData.roadShared,
@@ -2714,6 +2782,7 @@ async function bootstrap() {
     isSeatTaken: (seat) => remotePlayers?.isSeatTaken(seat),
   });
   engine.addLayer('SkyMonorailLayer', monorail.group);
+  earlyReleaseMobileLayer('monorail', monorail.group, 'attrsOnly', true);
   await yieldIfNeeded(100);
 
   // 7d-7f. 渐进式外围地标 / 29 所公办学校 / 万象城 / 柳宗元雕像水合器（WorldHydrator）
@@ -2806,6 +2875,8 @@ async function bootstrap() {
   registerLateStaticShadows(monorail.group, true);
 
   // 7c-2. 飞艇 A 线「城中·柳江画廊环线」：观景飞艇 + 4 座系留塔环形浮台（窑埠·工博 / 文庙·马鞍山 / 青云·西来 / 东堤·壶东），按时刻表环线运行
+  // 手机轻量档：装配间隙让出主线程，避免安卓把长时间同步构建判为「无响应」
+  if (bootMobileLite) await yieldIfNeeded();
   airship = createAirshipSystem({ mapCtx, materials: engine.materials, player, hud: hudProxy, sound });
   engine.addLayer('AirshipLayer', airship.group);
   registerLateStaticShadows(airship.group, true);
@@ -3412,6 +3483,25 @@ async function bootstrap() {
     syncApartmentAquarium();
   });
   ringToss?.onPlayComplete?.((res) => day1Director?.notifyRingTossPlayed?.(res));
+
+  // 8b. 手机轻量档二次收割：角色/校园/云轨/云轨飞艇等全部装配完之后，再把这些层later加入的
+  // 静态几何立刻上传 GPU 并释放 CPU 视觉属性，压低 96–99% 阶段的启动峰值（WebView 堆上限约 1GB）。
+  if (bootMobileLite) {
+    await yieldIfNeeded();
+    earlyReleaseMobileLayer('landmarks2', landmarksLayer, 'attrsOnly', false);
+    earlyReleaseMobileLayer('urban2', urbanDistricts, 'attrsOnly', false);
+    earlyReleaseMobileLayer('road2', roadNetwork, 'attrsOnly', false);
+    earlyReleaseMobileLayer('viaduct2', viaductAndCreekBridges, 'attrsOnly', false);
+    earlyReleaseMobileLayer('bridges2', crossRiverBridges, 'attrsOnly', false);
+    earlyReleaseMobileLayer('schools', schools?.group, 'attrsOnly', false);
+    earlyReleaseMobileLayer('monorail2', monorail?.group, 'attrsOnly', false);
+    earlyReleaseMobileLayer('airship', airship?.group, 'attrsOnly', false);
+    earlyReleaseMobileLayer('goldenAxis', goldenAxis?.group, 'attrsOnly', false);
+    earlyReleaseMobileLayer('mixc', mixc?.group, 'attrsOnly', false);
+    earlyReleaseMobileLayer('statue', liuZongyuanStatue?.group, 'attrsOnly', false);
+    earlyReleaseMobileLayer('pearl', orientalPearlTower?.group, 'attrsOnly', false);
+  }
+
 
   await progressStep(96, '初始化界面与联机系统…');
 
@@ -6164,6 +6254,8 @@ async function bootstrap() {
     luobozhouSunsetBar?.updateSwimRippleWorld?.(String(peerId || 'remote'), pos, null, speed, isSprinting, splash, dt)
   );
 
+  // 手机轻量档：装配间隙让出主线程，避免安卓把长时间同步构建判为「无响应」
+  if (bootMobileLite) await yieldIfNeeded();
   multiplayer = createMultiplayerClient({
     authClient,
     getLocalState: getLocalPlayerNetState,
@@ -7006,6 +7098,8 @@ async function bootstrap() {
   hud?.setBoatDockPois?.(watercraft.getMapPois?.() || []);
 
   // 原生移动端多点触控适配层（仅在主触控设备或 ?touch=1 时激活，桌面 0 监听 0 每帧 DOM 写入）
+  // 手机轻量档：装配间隙让出主线程，避免安卓把长时间同步构建判为「无响应」
+  if (bootMobileLite) await yieldIfNeeded();
   const touchControls = createTouchControls({
     player,
     sound,
@@ -9247,6 +9341,7 @@ async function bootstrap() {
   const { runImmediatePreCull, runStagedMobileFirstFrameUpload } = createFirstFrameUpload({
     engine, player, detailCuller, perfManager, reportBootDiag, crossRiverBridges, viaductAndCreekBridges,
     monorail, urbanDistricts, schools, landmarksLayer, liuZongyuanStatue, mixc, orientalPearlTower,
+    onProgress: (label) => setLoadingProgress(99, label),
   });
 
   function frameAutostart() {

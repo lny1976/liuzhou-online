@@ -51,6 +51,49 @@
           configurable: true,
         });
       }
+      /* structuredClone 同样自 Safari 15.4 起才提供；旧 iPhone/iPad 缺它会在存档/交易模块抛错 */
+      if (typeof window.structuredClone !== 'function') {
+        var lzDeepClone = function (value, seen) {
+          if (value === null || typeof value !== 'object') return value;
+          if (value instanceof Date) return new Date(value.getTime());
+          if (value instanceof RegExp) return new RegExp(value.source, value.flags);
+          if (typeof ArrayBuffer !== 'undefined') {
+            if (value instanceof ArrayBuffer) return value.slice(0);
+            if (ArrayBuffer.isView(value)) {
+              if (value instanceof DataView) {
+                return new DataView(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+              }
+              return new value.constructor(value);
+            }
+          }
+          if (seen.has(value)) return seen.get(value);
+          if (Array.isArray(value)) {
+            var arr = new Array(value.length);
+            seen.set(value, arr);
+            for (var i = 0; i < value.length; i++) {
+              if (i in value) arr[i] = lzDeepClone(value[i], seen);
+            }
+            return arr;
+          }
+          if (typeof Map !== 'undefined' && value instanceof Map) {
+            var m = new Map();
+            seen.set(value, m);
+            value.forEach(function (v, k) { m.set(lzDeepClone(k, seen), lzDeepClone(v, seen)); });
+            return m;
+          }
+          if (typeof Set !== 'undefined' && value instanceof Set) {
+            var set = new Set();
+            seen.set(value, set);
+            value.forEach(function (v) { set.add(lzDeepClone(v, seen)); });
+            return set;
+          }
+          var out = {};
+          seen.set(value, out);
+          Object.keys(value).forEach(function (k) { out[k] = lzDeepClone(value[k], seen); });
+          return out;
+        };
+        window.structuredClone = function (value) { return lzDeepClone(value, new WeakMap()); };
+      }
     })();
   </script>
   <link rel="stylesheet" href="/src/ui/ui-tokens.css" />

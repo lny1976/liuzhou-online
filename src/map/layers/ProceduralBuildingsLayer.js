@@ -494,6 +494,31 @@ function emitTileItem(st, item) {
     workInstances,
   } = st;
   const { building, profile, cls } = item;
+  // 手机轻量档：中心城区之外只生成远景体块（FarLOD），不生成整栋楼的门窗/阳台/招牌/屋顶细节网格；
+  // 中心城区仍保留完整立面，约省下外围大半建筑几何体量，避免 WebView 启动期 ArrayBuffer 分配失败。
+  if (st.isMobileLite) {
+    const ddx = building.cx + 280;
+    const ddz = building.cz + 120;
+    if (ddx * ddx + ddz * ddz > 1350 * 1350) {
+      const y0 = building.baseY;
+      const roofline = y0 + building.height + 0.9;
+      emitFarLodPrism(workBuckets.lod, building.ring, y0, roofline, profile.palette);
+      renderedBuildingIndices.add(building.id);
+      renderedBuildingsForNightLights.push({
+        id: building.id,
+        ring: building.ring,
+        cx: building.cx,
+        cz: building.cz,
+        area: building.area,
+        height: building.height,
+        baseY: y0,
+        roofY: y0 + building.height + 1.0,
+        cls,
+        district: profile.district,
+      });
+      return;
+    }
+  }
   const emitted = emitBuilding3D(building, profile, workBuckets, workInstances, emitCtx);
   let accentRoofY = null;
   if (emitted) {
@@ -582,7 +607,8 @@ function finalizeSingleTileMeshes(st, plan) {
   }
   if (!Object.keys(layers).length) return;
   const {tx,tz,buildingCount,archetypes}=plan;
-  const tile={info:{isBuildingTile:true,tx,tz,buildingCount,archetypes},layers};
+  const mobileFarLodOnly = st.isMobileLite && Object.keys(layers).length === 1 && Boolean(layers.lod);
+  const tile={info:{isBuildingTile:true,tx,tz,buildingCount,archetypes,mobileFarLodOnly},layers};
   st.builtTiles++;
   if(st.emitTile)st.emitTile(tile);
   else attachBuildingTile(group,materialLib,tile);

@@ -103,7 +103,7 @@ export function attachBuildingTile(parent, lib, { info, layers }) {
     mesh.name = tile.name + '_FarLOD';
     mesh.castShadow = false;
     mesh.receiveShadow = true;
-    mesh.visible = false;
+    mesh.visible = info.mobileFarLodOnly === true;
     mesh.userData = {
       farLod: true,
       isBuildingFarLod: true,

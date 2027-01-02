@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { finishBuild, finishBuildAsync } from '../BuildSteps.js';
 import { createStaticBoundsIndex } from '../StaticBoundsIndex.js';
-import { PLINTH_BOUNDS, isInsidePlinth } from '../MapBounds.js';
+import { PLINTH_BOUNDS, isInsidePlinth, pointInStaticRing } from '../MapBounds.js';
 import {
   ROAD_SPECS,
   clampRoadWidth,
@@ -80,7 +80,8 @@ function* viaductSteps(
     groundEndGrid,
     footwayIndex,
     s3Index,
-    materialLib
+    materialLib,
+    geometryData
   );
   if (viaductSub) group.add(viaductSub);
   yield;
@@ -114,6 +115,29 @@ function sampleTerrainMeshHeight(x, z, mapCtx) {
   const triA = u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
   const triB = u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h11 - h01) * u + (h01 - h00) * v;
   return Math.max(mapCtx.sampleHeight(x, z), triA, triB);
+}
+
+function prepareSecondaryWaterBodies(geometryData, mapCtx) {
+  const bodies = [];
+  const waters = (geometryData && geometryData.waters) || [];
+  for (let i = 1; i < waters.length; i++) {
+    const w = waters[i];
+    const ring = w && w.rings && w.rings[0];
+    if (!Array.isArray(ring) || ring.length < 3) continue;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    let minEdgeH = Infinity;
+    for (const p of ring) {
+      if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+      minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+      minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]);
+      minEdgeH = Math.min(minEdgeH, sampleTerrainMeshHeight(p[0], p[1], mapCtx));
+    }
+    if (!Number.isFinite(minX) || !Number.isFinite(minEdgeH)) continue;
+    // 与 WorldCollision 的二级水体标高算法保持一致，另在约束处预留 0.20m 安全余量。
+    const level = Number.isFinite(w.level) ? Math.max(w.level, minEdgeH + 0.06) : minEdgeH + 0.06;
+    bodies.push({ ring, holes: w.rings.length > 1 ? w.rings.slice(1) : null, minX, maxX, minZ, maxZ, level });
+  }
+  return bodies;
 }
 
 function buildFootwayCrossIndex(geometryData, mapCtx) {
@@ -393,15 +417,48 @@ function* buildMultiLevelViaducts(
   groundEndGrid,
   footwayIndex,
   s3Index,
-  materialLib
+  materialLib,
+  geometryData
 ) {
   if (!candidates || candidates.length === 0) return null;
 
   // 1.1 预处理高架折线：精确矩形+岸线交点裁切 + 闭环检测 + 平滑重采样
   const viaducts = [];
   let vid = 200000;
+  const rawRoadsForStubs = (geometryData && geometryData.roads) || [];
+  const usedStubRoads = new Set();
   for (const item of candidates) {
-    const { road, spec } = item;
+    const spec = item.spec;
+    let road = item.road;
+    // 吸收与候选高架端点直接相连的短桥段（如 OSM 被拆开的 <8m 接驳桥），避免端点前留下水面断口。
+    let extPath = road.path.map((p) => [p[0], p[1]]);
+    let extended = true;
+    while (extended) {
+      extended = false;
+      const end = extPath[extPath.length - 1];
+      for (const rr of rawRoadsForStubs) {
+        if (!rr || rr === road || !rr.bridge || !rr.path || rr.path.length < 2 || usedStubRoads.has(rr)) continue;
+        if (rr.kind !== road.kind || (rr.layer || 1) !== (road.layer || 1)) continue;
+        const rp = rr.path;
+        let rpLen = 0;
+        for (let k = 1; k < rp.length; k++) rpLen += Math.hypot(rp[k][0] - rp[k - 1][0], rp[k][1] - rp[k - 1][1]);
+        if (rpLen > 15 || Math.abs((rr.width || 0) - (road.width || 0)) > (rpLen < 8 ? 2.5 : 0.25)) continue;
+        if ((rr.name || '') !== (road.name || '')) continue;
+        const dEndToStart = Math.hypot(rp[0][0] - end[0], rp[0][1] - end[1]);
+        const dEndToEnd = Math.hypot(rp[rp.length - 1][0] - end[0], rp[rp.length - 1][1] - end[1]);
+        if (dEndToStart < 1.6) {
+          extPath = extPath.concat(rp.slice(1).map((p) => [p[0], p[1]]));
+          usedStubRoads.add(rr); extended = true; break;
+        }
+        if (dEndToEnd < 1.6) {
+          extPath = extPath.concat(rp.slice(0, -1).reverse().map((p) => [p[0], p[1]]));
+          usedStubRoads.add(rr); extended = true; break;
+        }
+      }
+    }
+    if (extPath.length !== road.path.length) {
+      road = { ...road, path: extPath };
+    }
     const clippedRuns = clipViaductToDryPlinth(road.path, mapCtx);
     const width = clampRoadWidth(road.width, road.kind);
     const layer = Math.max(1, Math.min(3, Number(road.layer || 1)));
@@ -537,6 +594,7 @@ function* buildMultiLevelViaducts(
   }
 
   yield;
+  const secondaryWaterBodies = prepareSecondaryWaterBodies(geometryData, mapCtx);
   // 1.4 预计算每条高架的切法线、地面高程、地面道路跨越净空包络、以及 Y 型分岔水平脱离距离 sHold
   for (const v of viaducts) {
     const nPts = v.pts.length;
@@ -547,12 +605,27 @@ function* buildMultiLevelViaducts(
     v.hGroundArr = new Float64Array(nPts);
     v.reqGroundY = new Float64Array(nPts);
     v.reqViaductY = new Float64Array(nPts);
+    v.reqWaterY = new Float64Array(nPts);
     v.reqGroundY.fill(-1e9);
     v.reqViaductY.fill(-1e9);
+    v.reqWaterY.fill(-1e9);
 
     computeSmoothNormals(v);
     for (let i = 0; i < nPts; i++) {
       v.hGroundArr[i] = sampleTerrainMeshHeight(v.pts[i][0], v.pts[i][1], mapCtx);
+      const px = v.pts[i][0], pz = v.pts[i][1];
+      if (mapCtx.isInRiver(px, pz)) {
+        v.reqWaterY[i] = mapCtx.waterY + 0.55; // 江面通行阈值 +0.35m，再留 0.20m 余量
+        continue;
+      }
+      for (const w of secondaryWaterBodies) {
+        if (px < w.minX || px > w.maxX || pz < w.minZ || pz > w.maxZ) continue;
+        if (!pointInStaticRing(px, pz, w.ring)) continue;
+        if (w.holes && w.holes.some((hole) => pointInStaticRing(px, pz, hole))) continue;
+        if (v.hGroundArr[i] > w.level + 0.45) continue; // 地形已高出水面，按陆地处理
+        // 内湖通行阈值为水面 +0.15m；额外 +0.20m 防止厘米级贴水桥面被误判成水域。
+        v.reqWaterY[i] = Math.max(v.reqWaterY[i], w.level + 0.35);
+      }
     }
 
     // 计算跨地面车行道/步道的最低桥面高程约束（>= lowerGroundY + BEAM_DEPTH_FULL + MIN_GROUND_HEADROOM）
@@ -627,7 +700,7 @@ function* buildMultiLevelViaducts(
       if (v.isClosedLoop) {
         for (let i = 0; i < nPts; i++) {
           const yBase = v.hGroundArr[i] + v.spec.deckLift + targetH;
-          const yReq = Math.max(yBase, v.reqGroundY[i], v.reqViaductY[i]);
+          const yReq = Math.max(yBase, v.reqGroundY[i], v.reqViaductY[i], v.reqWaterY[i]);
           v.yArr[i] = yReq + microBias;
           v.clearArr[i] = v.yArr[i] - v.hGroundArr[i] - v.spec.deckLift;
         }
@@ -1499,7 +1572,7 @@ function applySmoothMinimumEnvelope(v, baseY, yStartWorld, yEndWorld) {
   let hasConstraint = false;
 
   for (let i = 0; i < nPts; i++) {
-    let r = Math.max(v.reqGroundY[i], v.reqViaductY[i]);
+    let r = Math.max(v.reqGroundY[i], v.reqViaductY[i], v.reqWaterY[i]);
     // 严格限制靠近落地端的最大允许坡度，且单端落地匝道不得高于高架衔接端（零鼓包！）
     if (r > -1e8) {
       if (startIsGround) {
@@ -2453,16 +2526,50 @@ function buildCreekBridges(creekBridges, mapCtx, s3Index, materialLib, groundFoo
     });
   }
 
-  // Pass 1.5: 配对对接 Stage-3 的平行双幅跨溪桥（消除两幅间重叠互撞的内侧护栏与空洞，保持外侧人行道与护栏外包络精准不变！）
+  function reversePreparedCreek(item) {
+    item.pts.reverse();
+    item.yArr.reverse();
+    item.cumLen = [0];
+    for (let i = 1; i < item.pts.length; i++) {
+      item.cumLen.push(item.cumLen[i - 1] + Math.hypot(item.pts[i][0] - item.pts[i - 1][0], item.pts[i][1] - item.pts[i - 1][1]));
+    }
+    for (let i = 0; i < item.nPts; i++) {
+      let tx = 0, tz = 0;
+      if (i > 0) {
+        const dx = item.pts[i][0] - item.pts[i - 1][0], dz = item.pts[i][1] - item.pts[i - 1][1];
+        const l = Math.hypot(dx, dz) || 1;
+        tx += dx / l; tz += dz / l;
+      }
+      if (i + 1 < item.nPts) {
+        const dx = item.pts[i + 1][0] - item.pts[i][0], dz = item.pts[i + 1][1] - item.pts[i][1];
+        const l = Math.hypot(dx, dz) || 1;
+        tx += dx / l; tz += dz / l;
+      }
+      const tl = Math.hypot(tx, tz) || 1;
+      item.nxArr[i] = -tz / tl;
+      item.nzArr[i] = tx / tl;
+    }
+    item.dirX = -item.dirX;
+    item.dirZ = -item.dirZ;
+  }
+
+  // Pass 1.5: 配对平行双幅跨溪桥（含普通地面双幅桥），消除内侧重叠护栏与空洞。
+  // 接 Stage-3 时保持原接驳方向；普通双幅允许先反转其中一幅，使两幅同向后再配对。
   const usedCreek = new Set();
   for (let i = 0; i < preparedCreeks.length; i++) {
-    if (usedCreek.has(i) || !preparedCreeks[i].connectsStage3) continue;
+    if (usedCreek.has(i)) continue;
     const a = preparedCreeks[i];
     let bestJ = -1, bestD = 24.0;
     for (let j = i + 1; j < preparedCreeks.length; j++) {
-      if (usedCreek.has(j) || !preparedCreeks[j].connectsStage3) continue;
+      if (usedCreek.has(j)) continue;
       const b = preparedCreeks[j];
-      const dot = a.dirX * b.dirX + a.dirZ * b.dirZ;
+      const ordinaryPair = !a.connectsStage3 && !b.connectsStage3;
+      if (ordinaryPair && (!a.road.name || a.road.name !== b.road.name)) continue;
+      let dot = a.dirX * b.dirX + a.dirZ * b.dirZ;
+      if (ordinaryPair && dot < -0.85) {
+        reversePreparedCreek(b);
+        dot = a.dirX * b.dirX + a.dirZ * b.dirZ;
+      }
       if (dot < 0.85) continue;
       const d = Math.hypot(a.pts[0][0] - b.pts[0][0], a.pts[0][1] - b.pts[0][1]);
       if (d < bestD) { bestD = d; bestJ = j; }
@@ -2479,10 +2586,12 @@ function buildCreekBridges(creekBridges, mapCtx, s3Index, materialLib, groundFoo
       b.partner = a;
       a.isPrimary = true;
       b.isPrimary = false;
-      // 同步双幅沿程高程避免中缝填充面扭曲
+      // 同步双幅沿程高程避免中缝填充面扭曲；普通双幅两端也统一，Stage-3 保留原接驳端逻辑。
       const sharedY0 = Math.max(a.yArr[0], b.yArr[0]);
+      const ordinaryPair = !a.connectsStage3 && !b.connectsStage3;
+      const sharedY1 = ordinaryPair ? Math.max(a.yArr[a.nPts - 1], b.yArr[b.nPts - 1]) : null;
       for (const item of [a, b]) {
-        const yEndVal = item.yArr[item.nPts - 1];
+        const yEndVal = ordinaryPair ? sharedY1 : item.yArr[item.nPts - 1];
         for (let k = 0; k < item.nPts; k++) {
           const u = item.cumLen[k] / item.totalLen;
           const sm = u * u * (3 - 2 * u);

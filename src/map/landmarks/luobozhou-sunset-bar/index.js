@@ -390,6 +390,86 @@ export function prepareSunsetBarScenery(materialLib) {
 }
 
 /**
+ * 手机轻量档：分段异步装配萝卜洲景观。
+ * 与 prepareSunsetBarScenery 产出完全一致，但每完成一个子模块就主动让出主线程，
+ * 避免在 92%「准备角色与出生点」处一次性同步跑完地形/合批/航站楼造成安卓「应用无响应」。
+ */
+export async function prepareSunsetBarSceneryAsync(materialLib, yieldFn = null) {
+  const pause = async () => {
+    if (typeof yieldFn === 'function') await yieldFn();
+    else await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const mats = createLuobozhouBarMaterials();
+
+  const rootGroup = new THREE.Group();
+  rootGroup.name = 'LuobozhouSunsetBarSystem';
+
+  const islandGroup = new THREE.Group();
+  islandGroup.name = 'LuobozhouSunsetIsland';
+  islandGroup.position.set(
+    ISLAND_FRAME.ORIGIN.x,
+    ISLAND_FRAME.TERRAIN_Y,
+    ISLAND_FRAME.ORIGIN.z
+  );
+  islandGroup.rotation.y = ISLAND_FRAME.ISLAND_YAW;
+  rootGroup.add(islandGroup);
+
+  const terrainMod = createIslandTerrainAndShoreline({ mats, materialLib });
+  await pause();
+  const poolVillasMod = createInfinityPoolAndWaterVillas({ mats });
+  await pause();
+  const mainBarMod = createMainSunsetBarPavilion({ mats });
+  await pause();
+  const cabanasMod = createBeachCabanasAndStage({ mats });
+  await pause();
+
+  const skyGallery = createSkyGallery({ mats });
+  await pause();
+  const tidePool = createTidePool({ mats });
+  await pause();
+  const nightStreet = createNightStreet({ mats });
+  await pause();
+  const stageQuay = createStageQuay({ mats });
+  await pause();
+  const riverwalk = createRiverwalk({ mats });
+  await pause();
+
+  const submodules = [
+    terrainMod, poolVillasMod, mainBarMod, cabanasMod,
+    skyGallery, tidePool, nightStreet, stageQuay, riverwalk,
+  ];
+  for (const mod of submodules) {
+    if (mod?.group) islandGroup.add(mod.group);
+  }
+  await pause();
+
+  const batchInfo = batchStaticIslandMeshes(islandGroup, submodules, terrainMod, mats);
+  await pause();
+
+  const stageEffectsMod = createClubStageEffects3D({ mats });
+  await pause();
+  const champagneParadeMod = createChampagneParade3D({ mats, stageEffects: stageEffectsMod });
+  if (stageEffectsMod?.group) islandGroup.add(stageEffectsMod.group);
+  if (champagneParadeMod?.group) islandGroup.add(champagneParadeMod.group);
+  await pause();
+
+  const mainlandTerminalMod = createMainlandFerryTerminal({ mats });
+  const mainlandTerminalGroup = mainlandTerminalMod.group;
+  mainlandTerminalGroup.position.set(
+    MAINLAND_TERMINAL_FRAME.ORIGIN.x,
+    MAINLAND_TERMINAL_FRAME.TERRAIN_Y,
+    MAINLAND_TERMINAL_FRAME.ORIGIN.z
+  );
+  mainlandTerminalGroup.rotation.y = MAINLAND_TERMINAL_FRAME.YAW;
+  rootGroup.add(mainlandTerminalGroup);
+
+  return {
+    mats, rootGroup, islandGroup, terrainMod, poolVillasMod, mainBarMod, cabanasMod,
+    submodules, batchInfo, stageEffectsMod, champagneParadeMod, mainlandTerminalMod, mainlandTerminalGroup,
+  };
+}
+
+/**
  * 构建萝卜洲巴厘海岛落日俱乐部 + 市区滨江 VIP 水上航站楼码头 + 双船跨江游艇航线完整系统
  */
 export function createLuobozhouSunsetBar({

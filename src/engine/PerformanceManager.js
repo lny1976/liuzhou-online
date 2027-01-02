@@ -65,7 +65,8 @@ export const QUALITY_PROFILES = Object.freeze({
   mobile: Object.freeze({
     id: 'mobile',
     label: '移动流畅 (H5)',
-    maxDpr: 2.0,
+    // 平板/WebView 上的实际瓶颈是内存与首帧填充率，1.0 让 2560×1600 屏幕按 1280×800 渲染
+    maxDpr: 1.0,
     buildingCullRadius: 1150,
     urbanCullRadius: 340,
     roadUpgradeDetailRadius: 280,
@@ -380,19 +381,19 @@ export function resolveEffectiveQualityProfile(
 
   let resolved = p;
   if (p.id === 'mobile') {
-    let maxDpr = Number.isFinite(p.maxDpr) ? p.maxDpr : 2.0;
+    let maxDpr = Number.isFinite(p.maxDpr) ? p.maxDpr : 1.0;
     let shadowsEnabled = p.shadowsEnabled !== false;
     if (isLowCore) {
-      maxDpr = Math.min(maxDpr, 1.25);
+      maxDpr = Math.min(maxDpr, 0.9);
       shadowsEnabled = false;
     }
-    // 4 级保护性自适应 DPR（2.0 -> 1.65 -> 1.35 -> 1.0），仅在连续 5s < 24 FPS 时平滑步降；第 3 级才关闭非用户显式开启的阴影
+    // 4 级保护性自适应 DPR（1.25 -> 1.15 -> 1.05 -> 1.0），仅在连续 5s < 24 FPS 时平滑步降；第 3 级才关闭非用户显式开启的阴影
     if (mobileAdaptiveLevel === 1) {
-      maxDpr = Math.min(maxDpr, 1.65);
+      maxDpr = Math.min(maxDpr, 0.9);
     } else if (mobileAdaptiveLevel === 2) {
-      maxDpr = Math.min(maxDpr, 1.35);
+      maxDpr = Math.min(maxDpr, 0.82);
     } else if (mobileAdaptiveLevel >= 3) {
-      maxDpr = Math.min(maxDpr, 1.0);
+      maxDpr = Math.min(maxDpr, 0.75);
       shadowsEnabled = false;
     }
     if (
